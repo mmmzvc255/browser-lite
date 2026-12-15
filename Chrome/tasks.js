@@ -6,7 +6,8 @@ const validRequest = /^[a-zA-Z0-9_-]{1,64}$/
 function capabilities(){
   return JSON.stringify({protocol:2,extension:chrome.runtime.getManifest().version,
     session:generation,status:enabled?'ON':'OFF',maxSteps:15,
-    bg:'status stop caps tabs file result find duplicates open group undo | view read ref click fill select scroll download quiet wait expect mute pin reload back forward',
+    bg:'status stop caps tabs file files result find duplicates open group undo compare | view read ref click fill select check scroll download quiet wait expect mute pin reload back forward frames frame extract',
+    features:{data:1,compareTabs:10,rows:50,downloads:100,frames:40},
     conditions:['text','gone','enabled','navigation'],maxWaitMs:30000})
 }
 function receipt(id,consume=false){
@@ -36,7 +37,7 @@ function parseBatch(lines){
     condition={mode,kind,ms:Number(ms),value:value||''}
   }
   for(const [i,line] of actions.entries()){
-    if(/^(?:click [a-f0-9]{8}-\d+|(?:fill|select) [a-f0-9]{8}-\d+(?: .*)?|scroll -?\d{1,7})$/.test(line)) continue
+    if(/^(?:click [a-f0-9]{8}-\d+|check [a-f0-9]{8}-\d+ (?:on|off)|(?:fill|select) [a-f0-9]{8}-\d+(?: .*)?|scroll -?\d{1,7})$/.test(line)) continue
     if(i===actions.length-1 && !condition && /^(?:(?:view|read)(?: .*)?|ref(?: [a-f0-9]{8}-\d+)?|download [a-f0-9]{8}-\d+|quiet)$/.test(line)) continue
     throw Error('Invalid step '+(i+1)+'. No actions sent.')
   }
@@ -53,6 +54,8 @@ function startTask(req,id,lines,session,check){
   if(receipts.size>=4096) throw Error('Receipt limit reached for this session')
   const management=lines.length===1 && (id===null||/^(mute|pin|reload|back|forward)\b/.test(lines[0]))
   const batch=management?null:parseBatch(lines)
+  if(req.frameId!==undefined&&(management||batch.condition?.kind==='navigation'))
+    throw Error('Use navigation and tab controls without a frame')
   const job={fingerprint,public:{requestId:key,state:'pending',steps:[]}}
   receipts.set(key,job)
   // Start after registration. No polling command can ever dispatch a write.
@@ -99,6 +102,13 @@ async function executeTask(job,id,actions,condition,req,session,check){
       if(allowNavigation) return null
       throw Error('Page loading')
     }
+    if(req.frameId!==undefined){
+      const scope=await resolveFrame(t,req.frameId,check)
+      check()
+      if(documentId&&documentId!==scope.documentId)throw Error('Frame changed. Refresh frames.')
+      documentId=scope.documentId
+      t.url=scope.url
+    }
     const u=new URL(t.url)
     origin??=u.origin
     href??=t.url
@@ -143,7 +153,13 @@ async function executeTask(job,id,actions,condition,req,session,check){
     if(data?.error){item.state='rejected';throw Error('Step '+(i+1)+': '+data.error)}
     if(!data) throw Error('No action receipt')
     documentId??=data.documentId
-    item.state=/^(read|view|quiet|ref)\b/.test(line)?'verified':'dispatched'
+    if(data.uncertain){
+      item.state='unknown'
+      report.state='unknown'
+      report.reason=data.text
+      return
+    }
+    item.state=data.verified||/^(read|view|quiet|ref)\b/.test(line)?'verified':'dispatched'
     if(data.text!==undefined){
       if(condition||i<actions.length-1) throw Error('Action produced a separate result. Check before continuing.')
       job.output=data.text

@@ -1,43 +1,21 @@
-importScripts('tasks.js','tab-tools.js')
+importScripts('tasks.js','tab-tools.js','data.js','downloads.js')
 let enabled=false, generation='', port, retries=0
-const jobs=new Set()
+
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-async function report(id,check,wait=0){
- if(!jobs.has(id))throw Error('Unknown download')
- const until=Date.now()+wait
- for(;;){
-  check()
-  const [item]=await chrome.downloads.search({id})
-  check()
-  if(!item)return 'Unknown download '+id
-  if(item.state==='complete'){
-   if(!item.exists)return 'Missing '+id
-   return 'Saved '+id+' '+item.filename+' ('+item.bytesReceived+' B)'
-  }
-  if(item.state==='interrupted')throw Error('Download '+id+': '+(item.error||'interrupted'))
-  if(Date.now()>=until)return 'Pending '+id+' '+item.bytesReceived+' B'
-  await sleep(150)
- }
-}
-async function track(id,check){
- jobs.add(id)
- if(jobs.size>100)jobs.delete(jobs.values().next().value)
- return report(id,check,2000)
-}
 function reference(href){
  const u=new URL(href)
  if(!/^https?:$/.test(u.protocol)||u.username||u.password)throw Error('Unsupported link')
  if(['drive.google.com','docs.google.com'].includes(u.hostname)){
   const key=u.pathname.match(/\/(?:d|folders)\/([a-zA-Z0-9_-]+)/)?.[1]||u.searchParams.get('id')
-  if(key&&/^[\w-]+$/.test(key))return 'Drive '+key+' '+u.origin+u.pathname+(u.searchParams.has('id')?'?id='+key:'')
+  if(key&&/^[\w-]{1,256}$/.test(key))return ('Drive '+key+' '+u.origin+u.pathname+(u.searchParams.has('id')?'?id='+key:'')).slice(0,1024)
  }
  return (u.origin+u.pathname).slice(0,512)
 }
 async function invoke(id,line,origin,limit,offset,session,check,pageURL,documentId){
  const listen=line.startsWith('download ')
- let candidate
+ const candidates=new Set()
  const created=item=>{
-   if(!item.incognito&&item.referrer===pageURL&&!item.byExtensionId)candidate=item.id
+   if(!item.incognito&&item.referrer===pageURL&&!item.byExtensionId)candidates.add(item.id)
  }
  if(listen)chrome.downloads.onCreated.addListener(created)
  try{
@@ -60,9 +38,11 @@ async function invoke(id,line,origin,limit,offset,session,check,pageURL,document
    return {text:await track(job,check)}
   }
   if(result.triggered){
-   for(let i=0;i<12&&candidate===undefined;i++){check();await sleep(120)}
+   // Wait through the matching window even after the first event.
+   for(let i=0;i<12&&candidates.size<2;i++){check();await sleep(120)}
    check()
-   return {text:candidate===undefined?'Click sent. Download unconfirmed. Check Chrome before retrying.':await track(candidate,check)}
+   if(candidates.size!==1)return {uncertain:true,text:'unknown: '+candidates.size+' matching downloads. Check Chrome before retrying.'}
+   return {text:await track([...candidates][0],check)}
   }
   return result
  }finally{if(listen)chrome.downloads.onCreated.removeListener(created)}
@@ -80,11 +60,13 @@ async function paint(){
 async function setEnabled(on){
  enabled=false
  jobs.clear()
+ frameIndex.clear()
  for(const job of receipts.values())clearTimeout(job.cleanup)
  receipts.clear()
  plans.clear()
  generation=crypto.randomUUID()
  await chrome.storage.local.set({enabled:on})
+ await persistJobs()
  enabled=on
  await paint()
  return enabled?'ON':'OFF'
@@ -116,6 +98,7 @@ function connect(){
 function boot(){
  return transition(async()=>{
   enabled=(await chrome.storage.local.get({enabled:true})).enabled===true
+  await loadJobs(enabled)
   generation=crypto.randomUUID()
   connect()
   await paint()
@@ -138,6 +121,9 @@ async function handle(req){
  const session=generation
  const check=()=>{if(!enabled||session!==generation)throw Error('OFF')}
  check()
+ if(req.featureSession!==undefined&&req.featureSession!==session)throw Error('Session changed. Refresh view.')
+ if(!lines.length && /^bg files(?: (?:all|pending|saved|interrupted|missing|unknown))?$/.test(head))
+  return fileList(head.split(' ')[2],offset,limit,check)
  if(/^bg result [a-zA-Z0-9_-]{1,64}$/.test(head))return receipt(head.slice(10),req.consume===true)
  if(!lines.length && /^bg (?:find|duplicates)(?: |$)/.test(head)) return listTabs(head,limit,offset,check)
  if(!lines.length && head.startsWith('bg group preview ')) return previewGroup(head,check)
@@ -171,7 +157,17 @@ async function handle(req){
  }
  if(!/^bg \d+$/.test(head)||lines.length>15)throw Error('Use bg tabs or bg ID and up to 15 steps')
  const id=Number(head.slice(3))
+ if(req.frameId!==undefined&&(!Number.isSafeInteger(req.frameId)||req.frameId<0))throw Error('Invalid frame ID')
  if(req.protocol!==undefined)return startTask(req,id,lines,session,check)
+ if(lines.length===1 && /^(?:frames$|extract )/.test(lines[0])){
+  const tab=await chrome.tabs.get(id)
+  check()
+  if(!usable(tab)||tab.discarded||tab.frozen||tab.status==='loading'||tab.pendingUrl)throw Error('Page unavailable')
+  if(lines[0]==='frames')return framesOf(tab,check)
+  const scope=await resolveFrame(tab,req.frameId,check)
+  check()
+  return extract(tab,scope,lines[0],limit,offset,check)
+ }
  let origin
  if(lines.some((line,i)=>i<lines.length-1&&/^(read|view|quiet|ref|download)( |$)/.test(line)))throw Error('Observation or download must be last')
  if(!/^(read|view|quiet|ref|download)( |$)/.test(lines.at(-1)||''))lines.push('view')
@@ -180,9 +176,11 @@ async function handle(req){
   const t=await chrome.tabs.get(id)
   check()
   if(!usable(t)||t.discarded||t.status==='loading'||t.pendingUrl)throw Error('Page unavailable before step '+(index+1))
-  origin??=new URL(t.url).origin
-  if(origin!==new URL(t.url).origin)throw Error('Site changed')
-  const result=await invoke(id,line,origin,limit,offset,session,check,t.url)
+  const scope=await resolveFrame(t,req.frameId,check)
+  check()
+  origin??=new URL(scope.url).origin
+  if(origin!==new URL(scope.url).origin)throw Error('Site changed')
+  const result=await invoke(id,line,origin,limit,offset,session,check,scope.url,scope.documentId)
   check()
   if(!result||result.error)throw Error('Step '+(index+1)+': '+(result?.error||'check page before retry'))
   if(result.text!==undefined)return result.text
@@ -207,13 +205,24 @@ function step(line,origin,limit,offset,session,pageURL){
   function* controls(root){
    for(const e of root.querySelectorAll('*')){
     if(e.shadowRoot)yield* controls(e.shadowRoot)
-    if(e.matches('button,a[href],input,textarea,select,summary,[role=button],[role=link],[role=menuitem],[role=option],[role=tab],[role=checkbox],[role=switch],[contenteditable=true]'))yield e
+    if(e.matches('button,a[href],input,textarea,select,summary,[role=button],[role=link],[role=menuitem],[role=option],[role=tab],[role=checkbox],[role=switch],[contenteditable=true],[contenteditable=""],[contenteditable=plaintext-only]'))yield e
    }
   }
   for(const el of controls(document)){
    if(!el.getClientRects().length||getComputedStyle(el).visibility!=='visible')continue
-   const label=el.getAttribute('aria-label')||el.labels?.[0]?.innerText||el.placeholder||(el.localName==='select'?Array.from(el.options,o=>o.text).join('|'):el.innerText)||el.title||el.name||''
-   const name=((el.hasAttribute('download')?'dl':el.getAttribute('role')||el.type||el.localName)+' '+label+(el.checked?' ✓':'')+(el.disabled?' disabled':'')).replace(/\s+/g,' ').slice(0,110)
+   const root=el.getRootNode()
+   const labelled=(el.getAttribute('aria-labelledby')||'').trim().split(/\s+/).filter(Boolean)
+    .map(id=>root.getElementById(id)?.textContent||'').join(' ').trim()
+   const label=labelled||el.getAttribute('aria-label')||el.labels?.[0]?.innerText||el.placeholder||
+    (el.localName==='select'?Array.from(el.options,o=>o.text).join('|'):el.isContentEditable?'':el.innerText)||el.title||el.name||''
+   const role=el.hasAttribute('download')?'dl':el.getAttribute('role')||el.type||(el.isContentEditable?'textbox':el.localName)
+   const flags=[]
+   if(el.matches('input[type=checkbox],input[type=radio]'))flags.push('checked='+(el.indeterminate?'mixed':el.checked))
+   else if(el.hasAttribute('aria-checked'))flags.push('checked='+el.getAttribute('aria-checked').slice(0,5))
+   if(el.hasAttribute('aria-expanded'))flags.push('expanded='+(el.getAttribute('aria-expanded')==='true'))
+   if(el.matches(':disabled,[aria-disabled=true]'))flags.push('disabled')
+   if(el.type==='password')flags.push('protected')
+   const name=[(role+' '+label).replace(/\s+/g,' ').trim().slice(0,110),...flags].join(' ')
    if(!name.toLowerCase().includes(q))continue
    if(offset>0){offset--;continue}
    if(rows.length>=Math.min(limit||18,35)){rows.push('…');break}
@@ -225,6 +234,22 @@ function step(line,origin,limit,offset,session,pageURL){
  }
  const el=state.refs.get(rest[0]),value=rest.slice(1).join(' ')
  if(!el?.isConnected||el.matches(':disabled,[aria-disabled=true]')||!el.getClientRects().length||getComputedStyle(el).visibility!=='visible')return {error:'Refresh view'}
+ if(el.matches('input[type=password]'))return {error:'Protected password field'}
+ if(['fill','select','check'].includes(op)){
+  const active=el.getRootNode().activeElement
+  if(active===el||el.contains(active))return {error:'Field in use. Leave this field first.'}
+  if(el.matches('[aria-readonly=true]'))return {error:'Read only field'}
+ }
+ if(op==='check'){
+  const native=el.matches('input[type=checkbox]')
+  if(!native&&!el.matches('[role=checkbox],[role=switch]'))return {error:'Expected checkbox or switch'}
+  const current=()=>native?(el.indeterminate?'mixed':String(el.checked)):el.getAttribute('aria-checked')
+  const expected=String(value==='on')
+  if(!['on','off'].includes(value)||!['false','true'].includes(current()))return {error:'Unknown checkbox state'}
+  if(current()!==expected)el.click()
+  if(!el.isConnected||current()!==expected)return {uncertain:true,text:'Check state not confirmed. Refresh view.'}
+  return {verified:true}
+ }
  if(op==='ref'){
   const a=el.closest('a[href]')
   return a?{href:a.href}:{error:'No link'}
@@ -248,11 +273,14 @@ function step(line,origin,limit,offset,session,pageURL){
    if(op==='download')return {triggered:true}
   }
  }else if(op==='fill'||op==='select'){
-  if(document.hasFocus()&&el.matches(':focus'))return {error:'Field in use. Leave this field first.'}
   if(op==='select'&&el instanceof HTMLSelectElement){
    const opt=Array.from(el.options).find(o=>o.label===value)
    if(!opt)return {error:'Unknown option'}
    el.value=opt.value
+  }else if(op==='fill'&&el.isContentEditable){
+   if(el.parentElement?.isContentEditable||[...el.children].some(child=>child.localName!=='br'))
+    return {error:'Only simple contenteditable fields supported'}
+   el.textContent=value
   }else if(op==='fill'&&(el instanceof HTMLTextAreaElement||el instanceof HTMLInputElement&&/^(text|search|email|url|tel|number)$/.test(el.type))&&!el.readOnly){
    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,value)
   }else return {error:'Unsupported field'}
@@ -261,5 +289,6 @@ function step(line,origin,limit,offset,session,pageURL){
  }else return {error:'Unsupported background action'}
  return {}
 }
+
 
 

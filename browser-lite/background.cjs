@@ -3,6 +3,7 @@ const net = require('node:net')
 const { createHash, randomUUID } = require('node:crypto')
 const { setTimeout: delay } = require('node:timers/promises')
 const version = require('./plugin.json').version
+const panel = require('./panel.cjs')
 const maps = new Map(), last = new Map(), submitted = new Map()
 const text = value => [{type:'text', text:value}]
 const digest = value => createHash('sha256').update(value).digest('hex')
@@ -14,7 +15,7 @@ function invalidate(){
   epoch++
   maps.clear()
   last.clear()
-  require('./panel.cjs').reset()
+  panel.reset()
 }
 // The native host handles one connection at a time. Never hold it while waiting for a page.
 function send(data){
@@ -48,15 +49,44 @@ function diagnostics(info){
     private:{maxSteps:29,commands:'open new tabs tab close back forward reload dl files hover click fill select key type scroll tap wait view read quiet shot stop'}
   }))
 }
-function prepare(head,lines){
+async function dataSession(guard){
+  const info=await caps()
+  guard()
+  requireCurrent(info)
+  if(info.features?.data!==1)throw Error('Reload Browser Lite Background 1.9 in Chrome. No actions sent.')
+  return info.session
+}
+async function compare(line,guard){
+  const parsed=/^bg compare ((?:\d+ ){1,9}\d+) -- (.{1,120})$/.exec(line)
+  if(!parsed||!parsed[2].trim())throw Error('Use bg compare ID ID ... -- label (2-10 tabs)')
+  const ids=parsed[1].split(' ').map(Number),label=parsed[2].trim()
+  if(new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<1))
+    throw Error('Use distinct positive tab IDs')
+  const featureSession=await dataSession(guard)
+  const rows=[]
+  for(const id of ids){
+    guard()
+    try{
+      const value=await send({steps:'bg '+id+'\nextract match '+label,featureSession,offset:0})
+      guard()
+      rows.push(JSON.parse(value))
+    }catch(error){
+      guard()
+      if(/^(OFF|Session changed)/.test(error.message)||!error.remote)throw error
+      rows.push({id,status:'unavailable',source:null,title:null,value:null})
+    }
+  }
+  return text(JSON.stringify({label,rows}))
+}
+function prepare(head,lines,key){
   if(!/^bg \d+$/.test(head)||lines.length>15) throw Error('Use bg ID with up to 15 explicit steps')
-  const ids = maps.get(head)
+  const ids = maps.get(key)
   const cmds = lines.map((line,i)=>{
     const [op,...parts] = line.split(' '), cmd = Object.hasOwn(aliases,op)?aliases[op]:op
-    if(!['click','fill','select','download','ref','view','read','diff','scroll','quiet','wait','expect'].includes(cmd))
+    if(!['click','fill','select','check','download','ref','view','read','diff','scroll','quiet','wait','expect'].includes(cmd))
       throw Error('Unsupported step '+(i+1))
     if(i<lines.length-1 && (cmd==='diff'||terminal.test(cmd))) throw Error('Observation, download or condition must be last')
-    if(['click','fill','select','download','ref'].includes(cmd) && !(cmd==='ref'&&!parts.length)){
+    if(['click','fill','select','check','download','ref'].includes(cmd) && !(cmd==='ref'&&!parts.length)){
       if(!ids?.has(parts[0])) throw Error('Refresh view')
       parts[0] = ids.get(parts[0])
     }
@@ -96,12 +126,19 @@ async function background({steps,limit,offset=0,requestId}){
     (tab && lines.length===1 && /^(mute|pin|reload|back|forward)\b/.test(lines[0]))
   if(requestId!==undefined && ((!tab&&!manage) || typeof requestId!=='string' || !idPattern.test(requestId)))
     throw Error('requestId requires bg ID and 1-64 letters, digits, _ or -')
-  if(/^bg popup\b/.test(head)) return require('./panel.cjs').panel({steps,limit,offset})
+  if(/^bg popup\b/.test(head)) return panel.panel({steps,limit,offset})
   if(!tab && lines.length) throw Error('Use a single control command')
   if(head==='bg stop') invalidate()
   const current = epoch
   const guard = ()=>{if(epoch!==current) throw Error('Stopped. Check state before continuing.')}
   if(head==='bg caps') return diagnostics(await caps())
+  if(/^bg compare\b/.test(head))return compare(head,guard)
+  if(/^bg files\b/.test(head)){
+    if(!/^bg files(?: (?:all|pending|saved|interrupted|missing|unknown))?$/.test(head))
+      throw Error('Use bg files [all|pending|saved|interrupted|missing|unknown]')
+    const featureSession=await dataSession(guard)
+    return text(await send({steps:head,featureSession,limit,offset}))
+  }
   if(/^bg (find|duplicates|group preview)( |$)/.test(head)){
     const info=await caps()
     guard()
@@ -119,19 +156,46 @@ async function background({steps,limit,offset=0,requestId}){
     if(submitted.get(requestId)!==fingerprint) throw Error('requestId belongs to a different batch')
     return text(await send({steps:'bg result '+requestId}))
   }
-  const {cmds,diff} = manage?{cmds:lines,diff:false}:prepare(head,lines)
+  let frameId
+  if(tab && /^frame \d+$/.test(lines[0])){
+    if(lines.length>15)throw Error('Use up to 15 explicit steps including frame')
+    frameId=Number(lines.shift().slice(6))
+    if(!Number.isSafeInteger(frameId)||frameId<1)throw Error('Use a positive frame ID returned by frames')
+  }
+  const key=frameId===undefined?head:head+' frame '+frameId
+  if(tab && lines.length===1 && /^(frames$|extract )/.test(lines[0])){
+    if(requestId!==undefined)throw Error('Read-only command. Omit requestId.')
+    if(frameId!==undefined&&lines[0]==='frames')throw Error('List frames from the top-level tab')
+    if(lines[0]!=='frames'&&!/^extract (?:table [1-9]\d{0,3}|links)(?: rows=[1-9]\d?)?$/.test(lines[0]))
+      throw Error('Use extract table N [rows=20] or extract links [rows=20]')
+    const featureSession=await dataSession(guard)
+    const result=await send({steps:head+'\n'+lines[0],featureSession,limit,offset,frameId})
+    guard()
+    return text(result)
+  }
+  const {cmds,diff} = manage?{cmds:lines,diff:false}:prepare(head,lines,key)
   const final = cmds.at(-1)||head, condition = /^(wait|expect)\b/.test(final)
   const implicit = !terminal.test(final)
-  const payload = {steps:[head,...cmds].join('\n'),limit:limit||(/^view\b/.test(final)?12:600),offset}
+  const payload = {steps:[head,...cmds].join('\n'),limit:limit||(/^view\b/.test(final)?12:600),offset,frameId}
   const enhanced = manage || condition || requestId!==undefined
-  const writing = cmds.some(c=>/^(click|fill|select|scroll|download)\b/.test(c))
-  if(!enhanced && !writing) return text(display(head,final,diff,limit,offset,await send(payload)))
+  const writing = cmds.some(c=>/^(click|fill|select|check|scroll|download)\b/.test(c))
+  const needsData = frameId!==undefined||cmds.some(c=>/^check\b/.test(c))
+  if(!enhanced && !writing){
+    if(needsData)payload.featureSession=await dataSession(guard)
+    const output=await send(payload)
+    guard()
+    return text(display(key,final,diff,limit,offset,output))
+  }
   const info = await caps()
   guard()
+  if(needsData){
+    requireCurrent(info)
+    if(info.features?.data!==1)throw Error('Reload Browser Lite Background 1.9 in Chrome. No actions sent.')
+  }
   if(info.bridge==='legacy' && !enhanced && (!implicit||cmds.length<15)){
     if(info.status==='OFF') throw Error('OFF')
     if(implicit) payload.steps+='\nquiet'
-    return text(display(head,final,diff,limit,offset,await send(payload)))
+    return text(display(key,final,diff,limit,offset,await send(payload)))
   }
   requireCurrent(info)
   if(manage && !/\bfind\b/.test(info.bg)) throw Error('Update the Chrome extension to 1.8')
@@ -159,8 +223,10 @@ async function background({steps,limit,offset=0,requestId}){
   }
   if(result.state==='pending') throw Error('Pending. Check bg result '+id)
   const value = result.output
-  if(manage && tab && /^(reload|back|forward)$/.test(final)) maps.delete(head)
-  if(typeof value==='string') result.output = display(head,final,diff,limit,offset,value)
+  if(manage && tab && /^(reload|back|forward)$/.test(final)){
+    for(const entry of maps.keys())if(entry===head||entry.startsWith(head+' frame '))maps.delete(entry)
+  }
+  if(typeof value==='string') result.output = display(key,final,diff,limit,offset,value)
   if(!enhanced){
     if(['rejected','unknown'].includes(result.state))
       throw Error((result.reason||result.state)+'. Check bg result '+id+' before retrying.')

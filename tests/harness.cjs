@@ -6,15 +6,17 @@ const {setTimeout:pause}=require('node:timers/promises')
 const base=path.resolve(__dirname,'..')
 const source=file=>fs.readFileSync(path.join(base,file),'utf8')
 function sandbox(values={}){
-  return vm.createContext({URL,crypto:{randomUUID},console,Buffer,clearTimeout,setTimeout,...values})
+  return vm.createContext({URL,crypto:{randomUUID},console,Buffer,TextEncoder,clearTimeout,setTimeout,...values})
 }
-async function harness(execute){
+async function harness(execute,session={}){
   let enabled=true,clickIcon
   const listener={addListener(){}}
   const tab={url:'https://fixture.test/page',id:42,windowId:3,status:'complete',title:'Fixture'}
   const chrome={
     runtime:{getManifest:()=>JSON.parse(source('Chrome/manifest.json')),connectNative:()=>({onMessage:listener,onDisconnect:listener}),onStartup:listener,onInstalled:listener},
-    storage:{local:{get:async()=>({enabled}),set:async obj=>{enabled=obj.enabled}}},
+    storage:{local:{get:async()=>({enabled}),set:async obj=>{enabled=obj.enabled}},
+      session:{get:async()=>structuredClone(session),set:async obj=>{Object.assign(session,structuredClone(obj))}}},
+    downloads:{onChanged:listener,onErased:listener,onCreated:{...listener,removeListener(){}},search:async()=>[]},
     action:{onClicked:{addListener:fn=>{clickIcon=fn}},setBadgeText(){},setBadgeBackgroundColor(){},setTitle(){}},
     tabs:{get:async id=>{if(id!==42)throw Error('Missing tab');return {...tab}},query:async()=>[tab]},
     scripting:{executeScript:execute},

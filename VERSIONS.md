@@ -12,6 +12,7 @@
 | [v1.6.0](https://github.com/mmmzvc255/browser-lite/tree/v1.6.0) | 1.6.0 | Всплывающие панели расширений |
 | [v1.6.1](https://github.com/mmmzvc255/browser-lite/tree/v1.6.1) | 1.6.0 | Обновление плагина с расширением 1.6.0 |
 | [v1.8.0](https://github.com/mmmzvc255/browser-lite/tree/v1.8.0) | 1.8.0 | Пакеты команд, проверка действий и управление вкладками |
+| [v1.9.0](https://github.com/mmmzvc255/browser-lite/tree/v1.9.0) | 1.9.0 | Таблицы, сравнение, фреймы и загрузки |
 
 ## Полнота архива
 

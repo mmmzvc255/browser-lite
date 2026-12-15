@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "browser-lite",
-  "version": "1.8.0",
-  "description": "Вкладки Chrome в Windows. Открытие в фоне, поиск дублей, группы, звук, закрепление и проверка действий. Панели расширений, загрузки и ссылки для Google Drive.",
+  "version": "1.9.0",
+  "description": "Управление вкладками и панелями Chrome в Windows. Извлечение таблиц и ссылок, сравнение страниц, формы во фреймах, проверка действий и отслеживание загрузок.",
   "extensions": {
     "com.openai": {
       "interface": {

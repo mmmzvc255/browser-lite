@@ -3,11 +3,13 @@ const { createRequire } = require('node:module')
 const { createInterface } = require('node:readline')
 const { existsSync } = require('node:fs')
 const { join } = require('node:path')
+const runBackground = require('./background.cjs')
+const version = require('./plugin.json').version
 let chromium
 try { ({chromium}=require('playwright-core')) }
 catch { ({chromium}=createRequire(process.execPath)('playwright-core')) }
 
-const tool={name:'browser',description:'Chrome: bg stop/status/caps, bg result requestId, bg tabs [filter], bg file N. bg find/duplicates, bg open URL window=N, bg group preview/apply, bg undo. bg ID then mute/pin on|off or back/forward/reload. bg ID or bg popup [seconds] then f ID text, c ID. Tabs: s ID label, scroll px, dl ID, ref [ID]. End v/r/d [filter] or wait/expect text|gone|enabled|navigation ms [value].',
+const tool={name:'browser',description:'Chrome: bg stop/status/caps, bg result requestId, bg tabs [filter], bg file N, bg files [state], bg compare ID ID -- label. bg find/duplicates, bg open URL window=N, bg group preview/apply, bg undo. bg ID then mute/pin on|off or back/forward/reload. bg ID then frames, or optional frame N then extract table N [rows=20], extract links, check ID on|off. bg ID or bg popup [seconds] then f ID text, c ID. Tabs: s ID label, scroll px, dl ID, ref [ID]. End v/r/d [filter] or wait/expect text|gone|enabled|navigation ms [value].',
  inputSchema:{type:'object',properties:{steps:{type:'string'},requestId:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,64}$',description:'Unique ID for a bg tab batch. Reuse only to query the same operation in this session.'},offset:{type:'integer',minimum:0,description:'Skip matches (read: characters)'},limit:{type:'integer',minimum:1,description:'Background: 12 controls or 600 chars'}},required:['steps'],additionalProperties:false}}
 let browser,ctx,page,serial=0,tabId=0
 const tabs=new Map(), refs=new Map()
@@ -135,7 +137,7 @@ async function run({steps,offset=0,limit,requestId}){
  const cmds=steps.trim().split(/\r?\n/).filter(Boolean)
  if(cmds.length>30 || !cmds.length || !Number.isSafeInteger(offset)||offset<0||
    (limit!==undefined&&(!Number.isSafeInteger(limit)||limit<1))) throw Error('Use 1–30 steps and valid bounds')
- if(/^bg\b/.test(cmds[0]))return require('./background.cjs')({steps,limit,offset,requestId})
+ if(/^bg\b/.test(cmds[0]))return runBackground({steps,limit,offset,requestId})
  if(requestId!==undefined)throw Error('requestId only supports background tabs')
  if(cmds.shift()!=='private'||!cmds.length) throw Error('Use bg tabs or bg ID. Isolated window requires private prefix.')
  let i=0
@@ -194,7 +196,7 @@ async function dispatch(r,epoch){
  const send=o=>console.log(JSON.stringify({jsonrpc:'2.0',id:r.id,...o}))
  if(r.id===undefined)return
  switch(r.method){
-  case 'initialize':return send({result:{protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(r.params.protocolVersion)?r.params.protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'browser-lite',version:require('./plugin.json').version}}})
+  case 'initialize':return send({result:{protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(r.params.protocolVersion)?r.params.protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'browser-lite',version}}})
   case 'ping':return send({result:{}})
   case 'tools/list':return send({result:{tools:[tool]}})
   case 'tools/call':
