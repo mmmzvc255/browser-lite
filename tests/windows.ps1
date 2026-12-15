@@ -1,11 +1,13 @@
 # Optional integration test. Unique per-run HKCU keys, pipes and disposable browser profiles.
-param([string]$Firefox)
+param([string]$Firefox, [string]$Yandex)
 $ErrorActionPreference = 'Stop'
+if ($Firefox -and $Yandex) { throw 'Run Firefox separately' }
+if ($Yandex) { $Yandex = (Resolve-Path -LiteralPath $Yandex).Path }
 $root = Split-Path -Parent $PSScriptRoot
 $nonce = [Guid]::NewGuid().ToString('N')
 $name = "local.browser_lite_test_$nonce"
 $folder = Join-Path ([IO.Path]::GetTempPath()) "bl-$nonce"
-$keys = @()
+$keys = @{}
 $parents = @()
 $utf8 = [Text.UTF8Encoding]::new($false)
 try {
@@ -27,7 +29,15 @@ try {
         [IO.File]::WriteAllText($manifest, ($config | ConvertTo-Json), $utf8)
     }
     foreach ($vendor in $vendors) {
-        $key = "HKCU:\Software\$vendor\NativeMessagingHosts\$name"
+        # Use distinct host names to prove which registration each browser finds.
+        $hostName = $name
+        if ($vendor -eq 'Microsoft\Edge') {
+            $hostName = $name + '_edge'
+            $manifest = "$folder\edge.json"
+            $hostConfig.name = $hostName
+            [IO.File]::WriteAllText($manifest, ($hostConfig | ConvertTo-Json), $utf8)
+        }
+        $key = "HKCU:\Software\$vendor\NativeMessagingHosts\$hostName"
         $parent = Split-Path -Parent $key
         $missing = @()
         while (!(Test-Path -LiteralPath $parent)) {
@@ -40,16 +50,17 @@ try {
         }
         if (Test-Path -LiteralPath $key) { throw 'Test key already exists' }
         New-Item -Path $key -Value $manifest | Out-Null
-        $keys += $key
+        $keys[$key] = $manifest
     }
-    & node "$PSScriptRoot\windows.cjs" $nonce $folder $Firefox
+    $mode = if ($Firefox) { 'Firefox' } elseif ($Yandex) { 'Yandex' } else { 'Chromium' }
+    & node "$PSScriptRoot\windows.cjs" $nonce $folder $mode $Yandex
     if (!$LASTEXITCODE -and $Firefox) {
         & py -X utf8 "$PSScriptRoot\firefox.py" $nonce $folder $Firefox
     }
     if ($LASTEXITCODE) { throw 'Windows integration failed' }
 } finally {
-    foreach ($key in $keys) {
-        if ((Get-Item -LiteralPath $key).GetValue('') -eq $manifest) {
+    foreach ($key in $keys.Keys) {
+        if ((Get-Item -LiteralPath $key).GetValue('') -eq $keys[$key]) {
             Remove-Item -LiteralPath $key
         }
     }

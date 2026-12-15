@@ -20,19 +20,27 @@ const pages={
 async function batch(source,root,round){
   const version=JSON.parse(fs.readFileSync(path.join(source,'browser-lite/plugin.json'))).version
   assert.ok(['2.5.0','2.6.0'].includes(version))
-  const edge=process.argv[3]==='Edge'
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bl-cost-')),ext=path.join(dir,'Chrome')
-  fs.cpSync(path.join(source,'Chrome'),ext,{recursive:true})
+  const yandex=process.argv[2]==='Yandex'
+  const edge=!yandex&&process.argv[3]==='Edge'
+  const installed=process.argv[3]==='Chrome'&&process.argv[4]
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bl-cost-')),ext=path.join(dir,yandex?'Yandex':'Chrome')
+  if(yandex)require('../build-browsers.cjs').build('Yandex',dir)
+  else fs.cpSync(path.join(source,'Chrome'),ext,{recursive:true})
   const file=path.join(ext,'worker.js')
   const src=fs.readFileSync(file,'utf8')
   const stub=src.replace("chrome.runtime.connectNative('local.browser_lite')","({onMessage:{addListener(){}},onDisconnect:{addListener(){}}})")
   assert.notEqual(stub,src)
   fs.writeFileSync(file,stub)
-  const ctx=await chromium.launchPersistentContext(path.join(dir,'profile'),{executablePath:edge?path.join(process.env['ProgramFiles(x86)'],'Microsoft/Edge/Application/msedge.exe'):undefined,
+  const profile=path.join(dir,'profile')
+  const {launchUnpacked,extensionId}=require('./unpacked.cjs')
+  const ctx=yandex||installed?await launchUnpacked(chromium,profile,path.resolve(yandex?process.argv[3]:installed),ext):
+    await chromium.launchPersistentContext(profile,{executablePath:edge?path.join(process.env['ProgramFiles(x86)'],'Microsoft/Edge/Application/msedge.exe'):undefined,
     headless:true,channel:'chromium',args:['--disable-extensions-except='+ext,'--load-extension='+ext]})
   let pipe,record
   try{
-    const worker=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker',{timeout:10000})
+    const ours=w=>w.url()==='chrome-extension://'+extensionId+'/worker.js'
+    const worker=ctx.serviceWorkers().find(ours)||await ctx.waitForEvent('serviceworker',{predicate:ours,timeout:10000})
+    if(yandex)assert.equal(await worker.evaluate(async()=>{await initialized;return adapter.identity().browser}),'Yandex')
     pipe=await testPipe(dir,req=>worker.evaluate(data=>handle(data),req),source,(direction,s)=>record?.[direction].push(s))
     const {run}=pipe
     const tabs={},ids={}
@@ -125,7 +133,7 @@ async function batch(source,root,round){
   }
 }
 async function main(){
-  const old=path.resolve(process.argv[2])
+  const old=process.argv[2]==='Yandex'?null:path.resolve(process.argv[2])
   const server=require('node:http').createServer((req,res)=>{
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
     res.end(pages[req.url]||'')
@@ -133,7 +141,7 @@ async function main(){
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   try{
     const root='http://127.0.0.1:'+server.address().port
-    for(let i=1;i<=3;i++)for(const source of i===2?[base,old]:[old,base])await batch(source,root,i)
+    for(let i=1;i<=3;i++)for(const source of !old?[base]:i===2?[base,old]:[old,base])await batch(source,root,i)
   }finally{server.close()}
 }
 module.exports={pages}

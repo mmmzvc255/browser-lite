@@ -8,6 +8,18 @@ const adapter=(()=>{
   const detected=({Edg:'Edge',YaBrowser:'Yandex',Firefox:'Firefox'})[agent?.[1]]||'Chrome'
   const browser=detected
   const browserVersion=agent?.[2]
+  // UAs may report only the major version. Do not promise compatibility for
+  // other releases or products that only include a Chrome compatibility token.
+  const brands=globalThis.navigator?.userAgentData?.brands||[]
+  const chromeBrand=brands.some(entry=>entry.brand==='Google Chrome')
+  const tested={
+    Chrome:chromeBrand&&/^158\./,
+    Edge:/^159\./,
+    Firefox:/^153\./,
+    Yandex:/^26\.11\./
+  }[browser]
+  const verification=tested&&tested.test(browserVersion)&&/Windows NT/.test(ua)?
+    'Базовые команды проверены':'Не проверено'
   let profile
   return {
     async identify(){
@@ -19,11 +31,11 @@ const adapter=(()=>{
         await webext.storage.local.set({profileId:profile})
       }
     },
-    identity(){return {browser,browserVersion,profile,verification:'Не проверено'}},
+    identity(){return {browser,browserVersion,profile,verification}},
     get activate(){return !!(webext.tabs.update&&webext.windows?.get)},
     get downloads(){return !!(webext.downloads?.download&&webext.downloads?.search&&webext.downloads?.onCreated)},
-    get localUpdate(){return browser!=='Firefox'&&browser!=='Yandex'&&!!webext.runtime.reload},
-    get panel(){return webext.sidePanel?.open?'side':webext.sidebarAction?.open?'sidebar':'options'},
+    get localUpdate(){return ['Chrome','Edge'].includes(browser)&&!!webext.runtime.reload},
+    get panel(){return browser==='Yandex'?'options':webext.sidePanel?.open?'side':webext.sidebarAction?.open?'sidebar':'options'},
     async openPanel(tab){
       try{
         if(this.panel==='side'&&tab?.windowId!==undefined)return await webext.sidePanel.open({windowId:tab.windowId})

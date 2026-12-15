@@ -1,8 +1,34 @@
 # Browser Lite 2.6 · контрольные задачи
 
+## Стабильная версия для Windows
+
+В Chrome 158 медиана выросла на 13 токенов на задачу (+2,3%) по сравнению с 2.5. В Яндекс Браузере 26.11 медиана составила 586,5 токена. В обоих браузерах выполнены три повтора десяти сценариев. Для Яндекс Браузера сравнения с 2.5 нет, поскольку тогда отдельного пакета ещё не было.
+
+| Показатель | Chrome 158 с 2.5 | Chrome 158 с 2.6 | Яндекс Браузер с 2.6 |
+| --- | ---: | ---: | ---: |
+| Инструкция и схема MCP | 401 | 415 | 415 |
+| Вызовы за 30 задач | 51 | 51 | 51 |
+| Токены запросов | 2036 | 2020 | 2036 |
+| Токены ответов | 4224 | 4217 | 4227 |
+| Сумма за 30 задач | 18 290 | 18 687 | 18 713 |
+| Медиана на задачу | 573 | 586 | 586,5 |
+| 95-й процентиль | 866 | 878 | 880 |
+| Медиана времени, мс | 14,5 | 14 | 15 |
+
+[Chrome 158, 60 прогонов](tests/scenario-results-2.6.0-chrome.json) · [Яндекс Браузер, 30 прогонов](tests/scenario-results-2.6.0-yandex.json)
+
+~~~powershell
+py tests/scenario-cost.py ..\browser-lite-2.5.0 Chrome "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+py tests/scenario-cost.py Yandex "$env:LOCALAPPDATA\Yandex\YandexBrowser\Application\browser.exe"
+~~~
+
+В замере используется одно подключение. Запрос списка профилей и явное указание ID не входят в расчёт. Реальный мост проверяется отдельно в тестах Windows. Firefox прошёл десять сценариев без измерения токенов.
+
+## Chrome for Testing 151 и Edge 159
+
 По сравнению с 2.5 инструкция и схема MCP выросли на 14 токенов. Медиана на задачу в Chrome for Testing выросла с 572 до 586,5 токена (+2,5%). Число вызовов осталось прежним. Выбор среди нескольких профилей в замер не входит.
 
-| Показатель | Chrome 2.5 | Chrome 2.6 | Edge 2.5 | Edge 2.6 |
+| Показатель | Chrome for Testing 2.5 | Chrome for Testing 2.6 | Edge 2.5 | Edge 2.6 |
 | --- | ---: | ---: | ---: | ---: |
 | Инструкция и схема MCP | 401 | 415 | 401 | 415 |
 | Вызовы за 30 задач | 51 | 51 | 51 | 51 |
@@ -15,7 +41,7 @@
 
 ## Медиана на задачу
 
-| Задача | Chrome 2.5 | Chrome 2.6 | Edge 2.5 | Edge 2.6 |
+| Задача | Chrome for Testing 2.5 | Chrome for Testing 2.6 | Edge 2.5 | Edge 2.6 |
 | --- | ---: | ---: | ---: | ---: |
 | Поиск вкладки | 483 | 497 | 483 | 497 |
 | Активация с фокусом | 525 | 539 | 525 | 539 |
@@ -37,7 +63,7 @@ py tests/scenario-cost.py ..\browser-lite-2.5.0
 py tests/scenario-cost.py ..\browser-lite-2.5.0 Edge
 ~~~
 
-[Chrome, 60 прогонов](tests/scenario-results-2.6.0.json) · [Edge, 60 прогонов](tests/scenario-results-2.6.0-edge.json) · [Проверки по браузерам](docs/BROWSERS.md)
+[Chrome for Testing, 60 прогонов](tests/scenario-results-2.6.0.json) · [Edge, 60 прогонов](tests/scenario-results-2.6.0-edge.json) · [Проверки по браузерам](docs/BROWSERS.md)
 
 ---
 

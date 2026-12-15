@@ -6,7 +6,12 @@ enc = tiktoken.get_encoding('o200k_base')
 def count(text):
     return len(enc.encode_ordinary(text))
 versions = {}
-for path in [pathlib.Path(sys.argv[1]).resolve(),root]:
+yandex = sys.argv[1] == 'Yandex'
+if not yandex and (len(sys.argv)>2 and sys.argv[2] not in ('Chrome','Edge') or len(sys.argv)>4):
+    raise SystemExit('Pass the baseline directory and optionally Edge or Chrome with an executable path')
+if yandex and (len(sys.argv) != 3 or not pathlib.Path(sys.argv[2]).is_file()):
+    raise SystemExit('Pass Yandex and the path to browser.exe')
+for path in ([root] if yandex else [pathlib.Path(sys.argv[1]).resolve(),root]):
     plugin = path / 'browser-lite'
     version = json.loads((plugin/'plugin.json').read_text(encoding='utf-8'))['version']
     rpc = b'{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n'
@@ -14,7 +19,7 @@ for path in [pathlib.Path(sys.argv[1]).resolve(),root]:
     tool = json.loads(response)['result']['tools'][0]
     static = count((plugin/'skills/browser-lite/SKILL.md').read_text(encoding='utf-8')) + count(json.dumps(tool,ensure_ascii=False,separators=(',',':')))
     versions[version] = {'profile':static,'tasks':[]}
-assert set(versions)=={'2.5.0','2.6.0'}
+assert set(versions)==({'2.6.0'} if yandex else {'2.5.0','2.6.0'})
 process = subprocess.Popen(['node',root/'tests/scenarios.cjs',*sys.argv[1:]],stdout=subprocess.PIPE,encoding='utf-8')
 for line in process.stdout:
     sample = json.loads(line)

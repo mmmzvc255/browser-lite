@@ -6,19 +6,19 @@
     "panel.html": "6c7e916c3a43ac3a8bb3a4da1a6f6a2efedffdd152d2e19a1be1f627cde91f70",
     "panel.css": "78afafe2f857fe652943613171fbc299b42a789f645435609ffdbd497034455b",
     "access.js": "49f9cf0972b87dd9a205b3db52dca9e28e62232d521fb408dc037dce07a2be48",
-    "adapter.js": "010936da00d8b366539b776a01ebb01364ceabc566d03d01a24b1036926563ea",
+    "adapter.js": "6096a05aea072feb2f40e087271a9ad82a0e758e7bca613ecd5004a2a992182d",
     "data.js": "adea01edd6ab677167c516203ead2e7e9862977535f5ca835f96ba2615109525",
     "delta.js": "5ed5bf8d33ef6ae90853bf1b9638fa0e445df3b49f08a2692ebc5481d4b65015",
     "downloads.js": "35512d58a2e7589149590f658205c8a036a3ea7faf2334c1e993884ebac281b8",
     "flows.js": "7dee387c5e46017e6ce047250eff7f1f918b6df913cf7672a2579d6c8ade13a5",
-    "panel.js": "795da24239adb4da4f51a2f3f866df4cfcbced6676218c7bb304b7d9eabcdb69",
+    "panel.js": "a52822165bb262149faa293034936a7f9b3d21d84a38c03017efe97d912a3786",
     "reports.js": "5c4c7b1d1d652ffab3c83e0d3c842eca0b6bd011412b42838fa899976ff4f326",
     "search.js": "7c671b4aa8372366a0aff3b772eaf204b7f4bf25a6e5ff38ea2cc30f7d74155e",
     "tab-tools.js": "0d6a6bfef84c3fb34f018a42057b77dc0e148bd06ad8ac72db2cacc143a205f3",
     "tasks.js": "1b80691d12ebde90ad4d38ecc1f069cc40ab43e87cfc383d6127810f87408f48",
     "updates.js": "51f57c084c463f684ced5642bdb56800604a1eb1ec74cc6c6965fad438f41e05",
     "work-panel.js": "64dd19716c1e356bce79df62581856cd5d7d2f589daa512ce5b726ccfd8cadeb",
-    "worker.js": "9e7fc4caa8bee468a317c9bcddef3857a1f13ac9db8a130c2dcaf69b8751944b",
-    "worksets.js": "2482d682fc78a5869e70e43228f51f92d3c48289d18e4fc0e90c212136b9feb1"
+    "worker.js": "bf68b8f3d0d32f8d1e1ee15b0f742e0f3ed5df95323b5f00ae61772783ca5180",
+    "worksets.js": "eb8bfbbe90155b4159daac0ab360aae31a68f4c43503b13a2fcf10367da61a68"
   }
 }

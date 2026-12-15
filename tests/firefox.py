@@ -19,6 +19,12 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         pass
     def do_GET(self):
         self.send_response(200)
+        if self.path=='/fixture.csv':
+            self.send_header('Content-Type','text/csv')
+            self.send_header('Content-Disposition','attachment; filename="fixture.csv"')
+            self.end_headers()
+            self.wfile.write(b'id,value\n1,ok\n')
+            return
         self.send_header('Content-Type','text/html; charset=utf-8')
         self.end_headers()
         if self.path in pages:
@@ -28,6 +34,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         else:
             self.wfile.write(b'<!doctype html><title>Report</title><p>Fixture</p><input placeholder="City">'
                 b'<table><tr><th>SKU</th></tr><tr><td>A</td></tr><tr><td>B</td></tr></table>'
+                b'<a href="/fixture.csv" download="fixture.csv">Sample</a>'
                 b'<iframe src="/child"></iframe>')
 
 server = http.server.ThreadingHTTPServer(('127.0.0.1',0),Fixture)
@@ -35,6 +42,11 @@ threading.Thread(target=server.serve_forever,daemon=True).start()
 options = webdriver.FirefoxOptions()
 options.binary_location = binary
 options.enable_bidi = True
+downloads = root / 'downloads'
+downloads.mkdir()
+options.set_preference('browser.download.folderList', 2)
+options.set_preference('browser.download.dir', str(downloads))
+options.set_preference('browser.download.useDownloadDir', True)
 options.set_preference('network.proxy.no_proxies_on', 'localhost, 127.0.0.1')
 options.set_preference('network.proxy.allow_hijacking_localhost', False)
 options.add_argument('-headless')
@@ -53,6 +65,8 @@ def wait_for_connection(old=None):
     for _ in range(60):
         items=json.loads(run('bg connections'))
         if len(items)==1 and items[0].get('browser')=='Firefox' and items[0]['id']!=old:
+            if items[0]['version'].startswith('153.'):
+                assert items[0]['verification']=='Базовые команды проверены'
             return items[0]['id']
         time.sleep(.2)
     raise RuntimeError('No Firefox connection')
@@ -134,6 +148,12 @@ try:
         first=json.loads(call('extract table 1 rows=1'))
         assert first['rows']==[['A']]
         assert json.loads(call('extract table 1 rows=1',offset=first['nextOffset']))['rows']==[['B']]
+        link=call('v Sample').split()[0]
+        result=call('dl '+link)
+        assert result.startswith('Saved '),result.split()[0]
+        assert (downloads/'fixture.csv').read_bytes()==b'id,value\n1,ok\n'
+        assert json.loads(run('bg files'))['files'][0]['state']=='saved'
+        print('Firefox download verified on disk')
         control=call('v City').split()[0]
         call('f '+control+' Test')
         assert driver.find_element(By.CSS_SELECTOR,'input').get_property('value')=='Test'

@@ -42,7 +42,7 @@ async function invoke(id,line,origin,limit,offset,session,check,pageURL,document
    // Wait through the matching window even after the first event.
    for(let i=0;i<12&&candidates.size<2;i++){check();await sleep(120)}
    check()
-   if(candidates.size!==1)return {uncertain:true,text:'unknown: '+candidates.size+' matching downloads. Check Chrome before retrying.'}
+   if(candidates.size!==1)return {uncertain:true,text:'unknown: '+candidates.size+' matching downloads. Check the browser before retrying.'}
    return {text:await track([...candidates][0],check)}
   }
   return result

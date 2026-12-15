@@ -74,7 +74,7 @@ function render(){
   $('status').classList.toggle('off',!a.enabled)
   $('current').textContent=!a.enabled?'Доступ выключен':a.mode==='read'?'Только чтение':a.mode==='write'?'Чтение и действия':'Обычный режим'
   $('detail').textContent=a.mode==='expired'?'Срок истёк. Выберите новый режим.':a.mode==='normal'?
-    a.enabled?'Все доступные веб-вкладки':'Включение через значок в Chrome':
+    a.enabled?'Все доступные веб-вкладки':'Включение через значок расширения':
     'Вкладок: '+a.ids.length+' · до '+new Date(a.until).toLocaleTimeString('ru-RU')
   $('normal').hidden=a.mode==='normal'
   $('auto').textContent=!state.localUpdate?'Обновления через браузер':state.automatic?'Автообновление вкл.':'Автообновление выкл.'

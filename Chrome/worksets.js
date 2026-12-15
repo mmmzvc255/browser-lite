@@ -63,7 +63,7 @@ async function applyWorkset(input,session){
   }
   const window=await webext.windows.getLastFocused({windowTypes:['normal']})
   check()
-  if(window.incognito||window.type!=='normal')throw Error('Выберите обычное окно Chrome')
+  if(window.incognito||window.type!=='normal')throw Error('Выберите обычное окно браузера')
   const result={opened:0,existing:0,skipped:0}
   for(const url of set.urls){
     check()

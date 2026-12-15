@@ -128,3 +128,37 @@ test('Edge, Yandex and Firefox manifests and guarded Firefox frame injections',a
   assert.equal(await worker.handle({steps:'bg 42\nread'}),'ready')
   assert.equal(JSON.parse(await worker.handle({steps:'bg caps'})).features.localUpdate,0)
 })
+
+test('verification follows tested Windows versions, explicit browser and available APIs',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bl-yandex-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  build('Yandex',dir)
+  const code=fs.readFileSync(path.join(dir,'Yandex','adapter.js'),'utf8')
+  const h=await harness()
+  let opened=0
+  h.chrome.sidePanel={open:()=>assert.fail('side panel requested without a permission')}
+  h.chrome.runtime.openOptionsPage=async()=>{opened++}
+  function load(userAgent,script=code,brand='Chromium'){
+    const env=sandbox({chrome:h.chrome,navigator:{userAgent,userAgentData:{brands:[{brand}]}}})
+    return vm.runInContext(script+'\nadapter',env)
+  }
+  const ua='Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/154.0.0.0 YaBrowser/26.11.0.0'
+  const ya=load(ua)
+  await ya.identify()
+  assert.equal(ya.identity().browser,'Yandex')
+  assert.equal(ya.identity().verification,'Базовые команды проверены')
+  assert.equal(ya.panel,'options')
+  await ya.openPanel({windowId:3})
+  assert.equal(opened,1)
+  assert.equal(ya.localUpdate,false)
+  assert.throws(()=>ya.require('bg update now'),/extension manager/)
+  assert.equal(load(ua.replace('26.11','26.12')).identity().verification,'Не проверено')
+  assert.equal(load(ua.replace('Windows NT','Linux')).identity().verification,'Не проверено')
+  await assert.rejects(load(ua.replace('YaBrowser','Edg')).identify(),/mismatch/)
+  const common=source('Chrome/adapter.js')
+  const chromium='Windows NT 10.0 Chrome/158.0.0.0'
+  assert.equal(load(chromium,common).identity().verification,'Не проверено')
+  assert.equal(load(chromium,common,'Google Chrome').identity().verification,'Базовые команды проверены')
+  assert.equal(load('Windows NT 10.0 Firefox/153.0',common).identity().verification,'Базовые команды проверены')
+  assert.equal(load(chromium+' Edg/159.0.0.0',common).identity().verification,'Базовые команды проверены')
+})
