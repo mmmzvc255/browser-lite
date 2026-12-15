@@ -1,0 +1,10 @@
+*.exe
+*.pdb
+bridge/host.json
+*.tmp
+node_modules/
+.env*
+*.pem
+*.key
+*.log
+__pycache__/

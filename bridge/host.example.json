@@ -1,0 +1,9 @@
+{
+  "allowed_origins": [
+    "chrome-extension://olalfhbhlbpenegikcdpdhgfmeicodid/"
+  ],
+  "path": "BrowserLite.exe",
+  "type": "stdio",
+  "name": "local.browser_lite",
+  "description": "Browser Lite background bridge"
+}
