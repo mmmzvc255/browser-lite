@@ -79,34 +79,44 @@ async function updateExtension(head,guard){
   }
   return text(JSON.stringify({...result,state:'unconfirmed',next:'bg caps'}))
 }
-async function dataSession(guard){
+async function dataSession(guard,feature){
   const info=await caps()
   guard()
   requireCurrent(info)
   if(info.features?.data!==1)throw Error('Reload Browser Lite Background 1.9 in Chrome. No actions sent.')
+  if(feature&&info.features?.[feature]!==1)throw Error('Requires Browser Lite 2.3')
   return info.session
 }
 async function compare(line,guard){
-  const parsed=/^bg compare ((?:\d+ ){1,9}\d+) -- (.{1,120})$/.exec(line)
-  if(!parsed||!parsed[2].trim())throw Error('Use bg compare ID ID ... -- label (2-10 tabs)')
-  const ids=parsed[1].split(' ').map(Number),label=parsed[2].trim()
+  const parsed=/^bg compare ((?:\d+ ){1,9}\d+) --(fields)? (.+)$/.exec(line)
+  if(!parsed)throw Error('Use bg compare ID ID ... -- label or --fields label|label')
+  const ids=parsed[1].split(' ').map(Number),label=parsed[3].trim()
+  const labels=parsed[2]?label.split('|').map(s=>s.trim()):null
+  if(labels){
+    if(labels.length<2||labels.length>5||labels.some(s=>!s||s.length>120)||
+       new Set(labels.map(s=>s.toLowerCase())).size!==labels.length)
+      throw Error('Use 2–5 distinct fields, up to 120 characters each')
+  }else if(!label||label.length>120)throw Error('Use a label of 1–120 characters')
   if(new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<1))
     throw Error('Use distinct positive tab IDs')
-  const featureSession=await dataSession(guard)
+  const featureSession=await dataSession(guard,labels?'fields':undefined)
+  const command=labels?'extract fields '+labels.join('|'):'extract match '+label
   const rows=[]
   for(const id of ids){
     guard()
     try{
-      const value=await send({steps:'bg '+id+'\nextract match '+label,featureSession,offset:0})
+      const value=await send({steps:'bg '+id+'\n'+command,featureSession,offset:0})
       guard()
       rows.push(JSON.parse(value))
     }catch(error){
       guard()
       if(/^(OFF|Session changed)/.test(error.message)||!error.remote)throw error
-      rows.push({id,status:'unavailable',source:null,title:null,value:null})
+      const unavailable={status:'unavailable',value:null}
+      rows.push(labels?{id,source:null,title:null,fields:labels.map(()=>unavailable)}:
+        {id,source:null,title:null,...unavailable})
     }
   }
-  return text(JSON.stringify({label,rows}))
+  return text(JSON.stringify(labels?{labels,rows}:{label,rows}))
 }
 function prepare(head,lines,key){
   if(!/^bg \d+$/.test(head)||lines.length>15) throw Error('Use bg ID with up to 15 explicit steps')
@@ -214,12 +224,15 @@ async function background({steps,limit,offset=0,requestId}){
     return text(result)
   }
   const key=frameId===undefined?head:head+' frame '+frameId
-  if(tab && lines.length===1 && /^(frames$|extract )/.test(lines[0])){
+  if(tab && lines.length===1 && /^(frames$|delta(?: |$)|extract )/.test(lines[0])){
     if(requestId!==undefined)throw Error('Read-only command. Omit requestId.')
     if(frameId!==undefined&&lines[0]==='frames')throw Error('List frames from the top-level tab')
-    if(lines[0]!=='frames'&&!/^extract (?:table [1-9]\d{0,3}|links)(?: rows=[1-9]\d?)?$/.test(lines[0]))
-      throw Error('Use extract table N [rows=20] or extract links [rows=20]')
-    const featureSession=await dataSession(guard)
+    const delta=/^delta(?: |$)/.test(lines[0])
+    const table=/^extract table [1-9]\d{0,3}(?: rows=[1-9]\d?)?(?: cols=(.+))?$/.exec(lines[0])
+    if(lines[0]!=='frames'&&!delta&&!table&&!/^extract links(?: rows=[1-9]\d?)?$/.test(lines[0]))
+      throw Error('Use extract table N [rows=20] [cols=A|B] or extract links [rows=20]')
+    const feature=delta?'delta':table?.[1]?'columns':undefined
+    const featureSession=await dataSession(guard,feature)
     const result=await send({steps:head+'\n'+lines[0],featureSession,limit,offset,frameId})
     guard()
     return text(result)
@@ -294,7 +307,7 @@ async function background({steps,limit,offset=0,requestId}){
 module.exports = async function browser(args){
   if(!args.steps.trim().startsWith('bg brief '))return background(args)
   const steps=args.steps.trim().replace(/^bg brief /,'bg ')
-  if(!/^bg (?:(?:find|files|duplicates|compare)(?: [^\n]*)?|\d+\r?\n(?:frames|extract (?:table [1-9]\d*|links)(?: rows=\d+)?))$/.test(steps))
+  if(!/^bg (?:(?:find|files|duplicates|compare)(?: [^\n]*)?|\d+\r?\n(?:frames|extract (?:table [1-9]\d*(?: rows=\d+)?(?: cols=[^\n]+)?|links(?: rows=\d+)?)))$/.test(steps))
     throw Error('brief supports find, files, duplicates, compare, frames and extract')
   const result=await background({...args,steps})
   return text(pack(result[0].text))

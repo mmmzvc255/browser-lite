@@ -1,4 +1,4 @@
-importScripts('tasks.js','tab-tools.js','data.js','downloads.js','updates.js','access.js','flows.js','search.js')
+importScripts('tasks.js','tab-tools.js','data.js','downloads.js','updates.js','access.js','flows.js','search.js','delta.js')
 let enabled=false, generation='', port, retries=0
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -62,6 +62,7 @@ async function setEnabled(on){
  updater.accessChanged()
  jobs.clear()
  frameIndex.clear()
+ clearSnapshots()
  for(const job of receipts.values())clearTimeout(job.cleanup)
  receipts.clear()
  plans.clear()
@@ -183,7 +184,7 @@ async function handleRequest(req){
   return searchTab(id,lines[0],limit,offset,check)
  }
  if(req.protocol!==undefined)return startTask(req,id,lines,session,check)
- if(lines.length===1 && /^(?:frames$|extract )/.test(lines[0])){
+ if(lines.length===1 && /^(?:frames$|delta(?: |$)|extract )/.test(lines[0])){
   const tab=await chrome.tabs.get(id)
   check()
   assertTab(tab)
@@ -191,6 +192,10 @@ async function handleRequest(req){
   if(lines[0]==='frames')return framesOf(tab,check)
   const scope=await resolveFrame(tab,req.frameId,check)
   check()
+  if(/^delta(?: |$)/.test(lines[0])){
+   if(req.featureSession!==session)throw Error('Refresh session')
+   return readDelta(tab,scope,lines[0],limit,offset,check)
+  }
   return extract(tab,scope,lines[0],limit,offset,check)
  }
  let origin

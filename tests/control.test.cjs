@@ -63,6 +63,9 @@ test('2.0 • isolated Chrome, panel, access boundaries, guided workflows and re
     assert.ok(!(await run('bg tabs')).includes('Excluded'))
     assert.equal((await json('bg compare '+id+' '+excluded+' -- Готово')).rows[1].status,'unavailable')
     await assert.rejects(run('bg '+excluded+'\nr'),/scope/)
+    assert.ok((await json(bg+'delta')).id)
+    assert.equal((await json(bg+'extract table 1 cols=Товар')).rows[0][0],'USB')
+    await assert.rejects(run('bg '+excluded+'\ndelta'),/scope/)
     const hit=await json(bg+'search Готово')
     assert.equal(hit.total,1)
     await assert.rejects(run(bg+'show '+hit.results[0].ids[0]),/Read-only/)
@@ -104,6 +107,7 @@ test('2.0 • isolated Chrome, panel, access boundaries, guided workflows and re
   })
   await t.test('scoped popup needs separate consent, a unique matching tab and a valid site',async()=>{
     await ui('configure',{mode:'write',tabs:[{id,origin:root}],minutes:5,popups:true})
+    assert.equal(await worker.evaluate(()=>snapshots.size),0)
     assert.match(await backend({steps:'bg panel-session',caption:'Заказы за декабрь - Google Chrome'}).catch(()=>'inactive'),/inactive|^[a-f0-9-]{36}$/)
     await assert.rejects(backend({steps:'bg panel-session',caption:'Excluded document - Google Chrome'}),/allowed tab/)
     await page.bringToFront()

@@ -58,7 +58,7 @@ function guardRequest(req){
     throw Error('Not available in task scope')
   if(!/^bg \d+$/.test(head))return
   if(!grant.tabs.some(t=>t.id===Number(head.slice(3))))throw Error('Outside task scope')
-  if(read&&lines.some(line=>!/^(?:read|view|quiet|ref|wait|search|frames|extract|flow)(?: |$)/.test(line)))
+  if(read&&lines.some(line=>!/^(?:read|view|quiet|ref|wait|search|delta|frames|extract|flow)(?: |$)/.test(line)))
     throw Error('Read-only task')
   if(lines.some(line=>/^(?:back|forward|download)(?: |$)/.test(line)))
     throw Error('Not available in task scope')
@@ -80,6 +80,7 @@ async function configure(input){
     // Revoke the old session before any storage I/O. A missing grant after a restart stays locked.
     const resume=wasEnabled&&enabled&&!expired()
     enabled=false
+    clearSnapshots()
     generation=crypto.randomUUID()
     await chrome.storage.local.set({taskLocked:true,enabled:false})
     grant=next
@@ -114,7 +115,7 @@ function logEnd(entry,state,reason,undo){
 function safeLog(){
   return logRows.map(({undo,...item})=>({...item,undo:enabled&&!expired()&&plans.get(undo)?.until>Date.now()?undo:undefined}))
 }
-const knownActions=new Set('stop tabs find duplicates files file frames extract view read ref check click fill select scroll download wait expect mute pin activate search show open group undo back forward reload flow flows'.split(' '))
+const knownActions=new Set('stop tabs find duplicates files file frames extract view read ref check click fill select scroll download wait expect mute pin activate delta search show open group undo back forward reload flow flows'.split(' '))
 async function audited(req){
   const [head,...lines]=req.steps.trim().split(/\r?\n/).filter(Boolean)
   const id=/^bg \d+$/.test(head)?Number(head.slice(3)):null

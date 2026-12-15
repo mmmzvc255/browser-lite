@@ -38,7 +38,9 @@ test('Chrome 1.9 • data, forms and session downloads',{timeout:90000},async t=
   let pipe
   t.after(async()=>{await pipe?.close();await ctx.close();fs.rmSync(dir,{recursive:true,force:true,maxRetries:3})})
   const worker=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker',{timeout:10000})
+  let fieldReads=0
   const backend=async req=>{
+    if(req.steps.includes('extract fields '))fieldReads++
     const value=await worker.evaluate(async data=>{try{return {text:await handle(data)}}catch(e){return {error:e.message}}},req)
     if(value.error)throw Object.assign(Error(value.error),{remote:true})
     return value.text
@@ -113,6 +115,80 @@ test('Chrome 1.9 • data, forms and session downloads',{timeout:90000},async t=
     const col=await json('bg compare '+id+' '+ids['/zero']+' -- Цена')
     assert.equal(col.rows[1].value,'500 ₽')
   })
+  await t.test('field batches equal individual reads and keep one source per tab',async()=>{
+    const zero=ctx.pages().find(tab=>tab.url()===root+'/zero')
+    await zero.evaluate(()=>{document.body.innerHTML='<p>Цена: 0 €</p><p>Остаток: 0</p><p>Срок: завтра</p>'})
+    const tabs=[id,ids['/zero'],ids['/ambiguous'],ids['/missing'],999999999]
+    const labels=['Цена','Остаток','Срок']
+    const head='bg compare '+tabs.join(' ')
+    const multi=await json(head+' --fields '+labels.join('|'))
+    assert.equal(fieldReads,tabs.length)
+    assert.deepEqual(multi.labels,labels)
+    assert.deepEqual(multi.rows.map(r=>r.id),tabs)
+    for(const [index,label] of labels.entries()){
+      const single=await json(head+' -- '+label)
+      for(const [i,{source,id,title,...field}] of single.rows.entries()){
+        assert.deepEqual(multi.rows[i],{source,id,title,fields:multi.rows[i].fields})
+        assert.deepEqual(multi.rows[i].fields[index],field)
+      }
+    }
+    assert.deepEqual(multi.rows[1].fields.map(f=>f.value),['0 €','0','завтра'])
+    assert.equal(multi.rows[2].fields[0].matches.length,2)
+    assert.equal(multi.rows[4].fields[0].status,'unavailable')
+    await assert.rejects(run(head+' --fields Price|price'),/distinct/)
+  })
+  await t.test('project in header order across pages, preserve units and missing cells',async()=>{
+    const cmd=bg+'extract table 1 rows=19'
+    let offset=0
+    do{
+      const full=await json(cmd,{offset})
+      const part=await json(cmd+' cols=Name|ID',{offset})
+      assert.deepEqual(part.columns,['Name','ID'])
+      assert.deepEqual(part.rows,full.rows.map(([id,name])=>[name,id]))
+      assert.deepEqual(part.rowNumbers,full.rows.map((_,i)=>offset+i+1))
+      assert.equal(part.source,full.source)
+      assert.equal(part.nextOffset,full.nextOffset)
+      offset=part.nextOffset
+    }while(offset!==null)
+    await p.evaluate(()=>document.body.insertAdjacentHTML('beforeend',
+      '<table><tr><th>SKU</th><th>Цена ₽</th><th>Цена ₽</th></tr>'+
+      '<tr><td rowspan=2>A</td><td>0</td><td></td></tr><tr><td>5</td></tr>'+
+      '<tr><td hidden>private</td><td colspan=2>7</td></tr></table>'))
+    const extra=bg+'extract table 3'
+    await assert.rejects(run(extra+' cols=Цена ₽'),/#2 or #3/)
+    await assert.rejects(run(extra+' cols=Missing'),/Missing column/)
+    const part=await json(extra+' cols=#3|#2|SKU')
+    assert.deepEqual(part.columns,['Цена ₽','Цена ₽','SKU'])
+    assert.deepEqual(part.rows,[['','0',null],[null,'5',null],[null,null,null]])
+    assert.equal(part.merged,true)
+    assert.deepEqual((await json(extra+' rows=1 cols=#2',{offset:1})).rows,[['5']])
+    await p.evaluate(()=>document.querySelector('table:last-of-type').remove())
+  })
+  await t.test('delta handles duplicate lines, reorder, zero, deletion, clipped input and reload',async()=>{
+    const page=ctx.pages().find(tab=>tab.url()===root+'/missing')
+    const cmd='bg '+ids['/missing']+'\ndelta'
+    const set=lines=>page.evaluate(lines=>{document.body.innerText=lines.join('\n')},lines)
+    await set(['A 8','B','B','C','D','E','F'])
+    const first=await json(cmd)
+    assert.deepEqual(first.lines,['A 8','B','B','C','D','E','F'])
+    const expected=['B','A 0','C','X','D','E','F']
+    await set(expected)
+    const next=await json(cmd+' @'+first.id)
+    assert.equal(next.base,first.id)
+    const rebuilt=first.lines.slice()
+    for(const edit of next.edits)rebuilt.splice(...edit)
+    assert.deepEqual(rebuilt,expected)
+    assert.deepEqual((await json(cmd+' @'+next.id)).edits,[])
+    assert.deepEqual((await json(cmd+' @'+first.id+' A')).lines,['A 0'])
+    const slice=await json(cmd+' @'+first.id,{limit:2})
+    assert.equal(slice.clipped,true)
+    assert.equal(slice.nextOffset,2)
+    assert.equal(slice.id,undefined)
+    assert.deepEqual((await json(cmd+' @0000000000000000')).lines,expected)
+    await page.reload()
+    await set(expected)
+    assert.deepEqual((await json(cmd+' @'+next.id)).lines,expected)
+  })
   await t.test('wide Unicode rows respect native message size and resume at the next row',async()=>{
     const wide=ctx.pages().find(tab=>tab.url()===root+'/missing')
     await wide.evaluate(()=>{document.body.innerHTML='<table>'+('<tr>'+('<td>'+'аб'.repeat(160)+'</td>').repeat(30)+'</tr>').repeat(10)+'</table>'})
@@ -183,7 +259,10 @@ test('Chrome 1.9 • data, forms and session downloads',{timeout:90000},async t=
     assert.equal((await json('bg files pending')).total,0)
     const stored=await worker.evaluate(async()=>chrome.storage.session.get('browserLiteDownloads'))
     assert.deepEqual(stored.browserLiteDownloads,[[job,'saved']])
+    await json(bg+'delta')
+    assert.ok(await worker.evaluate(()=>snapshots.size>0))
     await run('bg stop')
+    assert.equal(await worker.evaluate(()=>snapshots.size),0)
     assert.deepEqual(await worker.evaluate(async()=>(await chrome.storage.session.get('browserLiteDownloads')).browserLiteDownloads),[])
   })
 })

@@ -49,47 +49,61 @@ function extractPage(spec,href){
   const clean=s=>String(s||'').replace(/\s+/g,' ').trim()
   const text=e=>clean(e.innerText)
   const {kind,offset,limit}=spec
-  if(kind==='match'){
-    const needle=spec.label.toLowerCase(),values=[]
-    const exact=s=>s.toLowerCase().replace(/[:：]$/,'').trim()===needle
-    const add=(line,value)=>values.push({text:line.slice(0,240),value:value?value.slice(0,200):null})
-    const structured=[]
-    // Resolve a table column or definition list only when the label matches exactly.
+  if(kind==='match'||kind==='fields'){
+    const fields=(spec.labels||[spec.label]).map(label=>({
+      label,needle:label.toLowerCase(),structured:[],values:[],truncated:false
+    }))
+    const normalized=s=>s.toLowerCase().replace(/[:：]$/,'').trim()
+    // Resolve structured labels once, before scanning the rendered text for all fields.
     for(const node of document.querySelectorAll('dt,th')){
-      if(!visible(node)||!exact(text(node)))continue
+      if(!visible(node))continue
+      const name=normalized(text(node))
+      const field=fields.find(f=>f.needle===name)
+      if(!field||field.structured.length>=6)continue
       const next=node.nextElementSibling
       if(node.matches('dt')||node.scope==='row'||next?.matches('td')){
-        if(next?.matches('dd,td')&&visible(next))structured.push(text(next))
+        if(next?.matches('dd,td')&&visible(next))field.structured.push(text(next))
       }else if(node.colSpan===1&&node.rowSpan===1){
         const table=node.closest('table')
         if(!table)continue
+        // With spans, cellIndex can point into an unrelated column.
+        if(table.querySelector('[rowspan]:not([rowspan="1"]),[colspan]:not([colspan="1"])'))continue
         for(const row of table.rows){
+          if(!visible(row))continue
           const cell=row.cells[node.cellIndex]
-          if(cell?.matches('td')&&cell.colSpan===1&&visible(cell))structured.push(text(cell))
-          if(structured.length>=6)break
+          if(cell?.matches('td')&&cell.colSpan===1&&visible(cell))field.structured.push(text(cell))
+          if(field.structured.length>=6)break
         }
       }
-      if(structured.length>=6)break
     }
-    // Keep literal strings. An empty value is not a zero and repeated matches matter.
+    function add(field,line,value){
+      if(line.length>240||value.length>200)field.truncated=true
+      field.values.push({text:line.slice(0,240),value:value?value.slice(0,200):null})
+    }
     for(const entry of (document.body?.innerText||'').split('\n')){
-      const s=clean(entry)
-      const lower=s.toLowerCase()
-      let start=lower.indexOf(needle)
-      if(start<0)continue
-      if(structured.length&&entry.split('\t').some(cell=>exact(clean(cell))))continue
-      while(start>=0&&values.length<6){
-        const end=start+needle.length,next=lower.indexOf(needle,end)
-        const tail=s.slice(end,next<0?undefined:next).replace(/^[\s:：–—=]+/,'').trim()
-        add(s,tail)
-        start=next
+      const s=clean(entry),lower=s.toLowerCase()
+      for(const field of fields){
+        const {needle,values,structured}=field
+        let start=lower.indexOf(needle)
+        if(start<0||values.length>=6)continue
+        if(structured.length&&entry.split('\t').some(cell=>normalized(clean(cell))===needle))continue
+        while(start>=0&&values.length<6){
+          const end=start+needle.length,next=lower.indexOf(needle,end)
+          const tail=s.slice(end,next<0?undefined:next).replace(/^[\s:：–—=]+/,'').trim()
+          add(field,s,tail)
+          start=next
+        }
       }
-      if(values.length===6)break
     }
-    for(const value of structured)add(spec.label+' '+value,value)
-    const status=values.length>1?'ambiguous':values[0]?.value?'matched':'missing'
-    return {title:clean(document.title).slice(0,140),status,
-      value:status==='matched'?values[0].value:null,matches:values.slice(0,5),truncated:values.length>5}
+    function summarize(field){
+      const {label,structured,values}=field
+      for(const value of structured)add(field,label+' '+value,value)
+      const status=values.length>1?'ambiguous':values[0]?.value?'matched':'missing'
+      return {status,value:status==='matched'?values[0].value:null,
+        matches:values.slice(0,5),truncated:field.truncated||values.length>5}
+    }
+    const title=clean(document.title).slice(0,140)
+    return kind==='match'?{title,...summarize(fields[0])}:{title,fields:fields.map(summarize)}
   }
   if(kind==='links'){
     const links=[]
@@ -120,28 +134,113 @@ function extractPage(spec,href){
       return str.slice(0,300)
     })
   }
-  const columns=headers.length?cells(headers.at(-1)):Array.from({length:Math.min(data[0]?.cells.length||0,40)},(_,i)=>'Column '+(i+1))
-  const rows=data.slice(offset,offset+limit).map(cells)
+  let columns,rows,selected
+  if(!spec.columns){
+    columns=headers.length?cells(headers.at(-1)):Array.from({length:Math.min(data[0]?.cells.length||0,40)},(_,i)=>'Column '+(i+1))
+    rows=data.slice(offset,offset+limit).map(cells)
+  }else{
+    // Keep hidden/missing slots empty. A span must never shift a value under another header.
+    const spans=[]
+    let section
+    function layout(row){
+      if(section!==row.parentElement){
+        section=row.parentElement
+        spans.length=0
+      }
+      const slots=[]
+      let index=0
+      for(const cell of row.cells){
+        while(spans[index]>0)index++
+        if(index+cell.colSpan>1000)return null
+        const shared=cell.colSpan!==1||cell.rowSpan!==1
+        if(shared)merged=true
+        const available=visible(cell)
+        for(let i=0;i<cell.colSpan;i++,index++){
+          slots[index]=available?{cell,shared}:null
+          spans[index]=cell.rowSpan||Infinity
+        }
+      }
+      for(let i=0;i<spans.length;i++)if(spans[i]>0)spans[i]--
+      return slots
+    }
+    const names=[]
+    for(const header of headers){
+      const slots=layout(header)
+      if(!slots)return {error:'Table exceeds 1000 columns'}
+      slots.forEach((slot,index)=>{
+        if(slot)names[index]=text(slot.cell)
+      })
+    }
+    if(!headers.length){
+      let width=0
+      for(const cell of data[0]?.cells||[])width+=cell.colSpan
+      if(width>1000)return {error:'Table exceeds 1000 columns'}
+      for(let i=0;i<width;i++)names.push('Column '+(i+1))
+    }
+    selected=[]
+    for(const name of spec.columns){
+      const matches=[]
+      if(/^#[1-9]\d*$/.test(name)){
+        const index=Number(name.slice(1))-1
+        if(names[index]!==undefined)matches.push(index)
+      }else names.forEach((header,index)=>{
+        if(header.toLowerCase()===name.toLowerCase())matches.push(index)
+      })
+      if(!matches.length)return {error:'Missing column: '+name}
+      if(matches.length>1)return {error:'Ambiguous column. Choose '+matches.map(i=>'#'+(i+1)).join(' or ')}
+      if(selected.includes(matches[0]))return {error:'Duplicate column: '+name}
+      selected.push(matches[0])
+    }
+    columns=selected.map(index=>{
+      if(names[index].length>300)clipped=true
+      return names[index].slice(0,300)
+    })
+    rows=[]
+    for(let i=0;i<Math.min(offset+limit,data.length);i++){
+      const slots=layout(data[i])
+      if(!slots)return {error:'Table exceeds 1000 columns'}
+      if(i<offset)continue
+      rows.push(selected.map(index=>{
+        const slot=slots[index]
+        if(!slot||slot.shared)return null
+        const value=text(slot.cell)
+        if(value.length>300)clipped=true
+        return value.slice(0,300)
+      }))
+    }
+  }
   const declared=Number(table.getAttribute('aria-rowcount')||table.closest('[aria-rowcount]')?.getAttribute('aria-rowcount')||0)
   const virtual=declared===-1||declared>all.length||!!table.closest('[data-virtualized=true],[data-virtualizer],.ReactVirtualized__Table')||
     all.some((row,i)=>row.hasAttribute('aria-rowindex')&&Number(row.getAttribute('aria-rowindex'))!==i+1)
   return {table:spec.index,tableCount:tables.length,caption:table.caption?text(table.caption).slice(0,160):'',
-    columns,rows,total:data.length,merged,clipped,coverage:virtual?'partial':'rendered',declaredRows:declared||undefined}
+    columns,rows,columnNumbers:selected?.map(i=>i+1),total:data.length,merged,clipped,coverage:virtual?'partial':'rendered',declaredRows:declared||undefined}
 }
 async function extract(tab,scope,line,limit,offset,check){
-  const parsed=/^extract (table ([1-9]\d{0,3})|links)(?: rows=([1-9]\d?))?$/.exec(line)
+  const parsed=/^extract (table ([1-9]\d{0,3})|links)(?: rows=([1-9]\d?))?(?: cols=(.+))?$/.exec(line)
+  const columns=parsed?.[4]?.split('|').map(s=>s.trim())
+  if(columns&&(parsed[1]==='links'||columns.length>40||columns.some(s=>!s||s.length>300)))
+    throw Error('Use up to 40 column names or #numbers')
+  const labels=line.startsWith('extract fields ')?line.slice(15).split('|').map(s=>s.trim()):null
+  if(labels&&(labels.length<2||labels.length>5||labels.some(s=>!s||s.length>120)))
+    throw Error('Use 2–5 field labels')
   const label=/^extract match (.{1,120})$/.exec(line)?.[1]?.trim()
-  if(!parsed&&!label) throw Error('Use extract table N [rows=1-50] or extract links [rows=1-50]')
+  if(!parsed&&!label&&!labels) throw Error('Use extract table N [rows=1-50] or extract links [rows=1-50]')
   const count=Number(parsed?.[3]||limit||20)
   if(count>50)throw Error('At most 50 rows per request')
-  const spec={kind:label?'match':parsed[1]==='links'?'links':'table',label,index:Number(parsed?.[2]||1),offset,limit:count}
+  const kind=labels?'fields':label?'match':parsed[1]==='links'?'links':'table'
+  const spec={kind,labels,label,columns,index:Number(parsed?.[2]||1),offset,limit:count}
   const target=scope.documentId?{tabId:tab.id,documentIds:[scope.documentId]}:{tabId:tab.id}
   const [frame]=await chrome.scripting.executeScript({target,func:extractPage,args:[spec,scope.url]})
   check()
   const data=frame?.result
   if(!data||data.error)throw Error(data?.error||'Cannot read document')
   const source=reference(scope.url)
-  if(spec.kind==='match')return JSON.stringify({id:tab.id,source,...data})
+  if(kind==='match'||kind==='fields'){
+    const result=JSON.stringify({id:tab.id,source,...data})
+    if(new TextEncoder().encode(JSON.stringify({text:result})).length>58000)
+      throw Error('Field results too large. Request fewer labels.')
+    return result
+  }
   if(data.links)data.links=data.links.map(({label,href})=>{
     const ref=reference(href)
     return {label:/^https?:\/\//i.test(label)?ref:label,ref}
@@ -151,7 +250,8 @@ async function extract(tab,scope,line,limit,offset,check){
   const encoder=new TextEncoder()
   for(;;){
     const next=offset+rows.length
-    const result=JSON.stringify({...data,source,offset,nextOffset:next<data.total?next:null,
+    const rowNumbers=data.columnNumbers?rows.map((_,i)=>offset+i+1):undefined
+    const result=JSON.stringify({...data,source,offset,rowNumbers,nextOffset:next<data.total?next:null,
       truncated:next<data.total||!!data.clipped||data.coverage==='partial'})
     if(encoder.encode(JSON.stringify({text:result})).length<58000)return result
     if(rows.length<=1)throw Error('Row exceeds native transport size. Reduce the table width.')

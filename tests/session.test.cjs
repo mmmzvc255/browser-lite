@@ -80,3 +80,23 @@ test('OFF between compare requests prevents further inspection',async()=>{
   await assert.rejects(run('bg compare 2 3 4 -- price'),/Stopped|OFF/)
   assert.deepEqual(ids,['bg 2','bg 3'])
 })
+test('2.3 reads never dispatch to an older extension',async()=>{
+  const {client}=await harness()
+  const run=client(async req=>{
+    assert.equal(req.steps,'bg caps')
+    return JSON.stringify({session:'a',protocol:2,status:'ON',features:{data:1}})
+  })
+  for(const steps of ['bg 42\ndelta','bg brief 42\nextract table 1 cols=Price','bg compare 42 57 --fields Price|Stock']){
+    await assert.rejects(run(steps),/Requires Browser Lite 2\.3/)
+  }
+})
+test('line edits reconstruct repeated rows including insertion and deletion at both ends',async()=>{
+  const {worker}=await harness()
+  const blocks=[[],[''],['a'],['a','b'],['b','a','a'],['a','','b','a'],['x','y','x','z']]
+  for(const before of blocks)for(const after of blocks){
+    const rebuilt=before.slice()
+    for(const edit of worker.lineEdits(before,after))rebuilt.splice(...edit)
+    assert.deepEqual(rebuilt,after)
+  }
+  assert.equal(worker.lineEdits(Array(501).fill('x'),Array(501).fill('y')),null)
+})
