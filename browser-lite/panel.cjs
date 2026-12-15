@@ -2,8 +2,8 @@
 const {execFile}=require('node:child_process')
 const {join}=require('node:path')
 const {createHash}=require('node:crypto')
-let serial=0,refs={},last=''
-function reset(){refs={};last=''}
+let serial=0,refs={},last='',shown=''
+function reset(){refs={};last='';shown=''}
 async function panel({steps,limit,offset=0}){
  const [head,...lines]=steps.trim().split(/\r?\n/).filter(Boolean)
  if(!/^bg popup(?: (?:[0-9]|10))?$/.test(head)||lines.length>10)throw Error('Use bg popup [0-10 seconds] and up to 10 lines')
@@ -33,11 +33,13 @@ async function panel({steps,limit,offset=0}){
  let text=result.text
  if(result.controls){
   refs={}
-  const rows=[result.title+' ['+result.extension+']']
+  const rows=shown===result.panel?[]:[result.title+' ['+result.extension+']']
+  shown=result.panel
   for(const {key,label} of result.controls){refs[++serial]=key;rows.push(serial+' '+label)}
+  if(!result.controls.length)rows.push('(empty)')
   text=rows.join('\n')
  }else if(read){
-  const hash=createHash('sha256').update(JSON.stringify([cmds.at(-1),limit,offset,text])).digest('hex')
+  const hash=createHash('sha256').update(JSON.stringify([result.panel,cmds.at(-1),limit,offset,text])).digest('hex')
   if(diff&&last===hash)text='='
   last=hash
  }

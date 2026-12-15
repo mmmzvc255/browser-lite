@@ -14,6 +14,9 @@ using Microsoft.Win32.SafeHandles;
 
 class Panel {
  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] static extern bool IsChild(IntPtr parent,IntPtr child);
+ delegate bool EachWindow(IntPtr w,IntPtr l);
+ [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow cb,IntPtr arg);
  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr w,int flag);
  [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h,out int pid);
  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
@@ -63,7 +66,21 @@ class Panel {
   return s.Length<=105?s:s.Substring(0,104)+"…";
  }
  static bool Find(){
-  hwnd=GetForegroundWindow();
+  var windows=new List<IntPtr>();
+  EnumWindows((w,l)=>{
+   if(Pid(w)==chromePid&&IsWindowVisible(w)&&GetWindow(w,4)!=IntPtr.Zero)windows.Add(w);
+   return true;
+  },IntPtr.Zero);
+  int count=0;
+  foreach(var w in windows){
+   try{if(Inspect(w))count++;}
+   catch(ElementNotAvailableException){}
+  }
+  if(count>1)throw new Exception("Multiple extension panels. Keep one open.");
+  return count==1;
+ }
+ static bool Inspect(IntPtr w){
+  var hwnd=w;
   if(hwnd==IntPtr.Zero||Pid(hwnd)!=chromePid||!IsWindowVisible(hwnd))return false;
   var owner=GetWindow(hwnd,4);
   if(owner==IntPtr.Zero||Pid(owner)!=chromePid)return false;
@@ -77,12 +94,12 @@ class Panel {
   Uri uri;
   if(!Uri.TryCreate(((ValuePattern)p).Current.Value,UriKind.Absolute,out uri)||uri.Scheme!="chrome-extension"||!Regex.IsMatch(uri.Host,"^[a-p]{32}$"))return false;
   caption=AutomationElement.FromHandle(owner).Current.Name;
-  document=doc;documentId=session+"|"+hwnd+"|"+Key(doc)+"|"+uri.Host;
+  Panel.hwnd=w;document=doc;documentId=session+"|"+hwnd+"|"+Key(doc)+"|"+uri.Host;
   return true;
  }
  static void Guard(){
   Check();
-  if(GetForegroundWindow()!=hwnd||!IsWindowVisible(hwnd)||Pid(hwnd)!=chromePid||!documentId.Contains("|"+Key(document)+"|"))throw new Exception("Panel closed or changed");
+  if(!IsWindowVisible(hwnd)||Pid(hwnd)!=chromePid||!documentId.Contains("|"+Key(document)+"|"))throw new Exception("Panel closed or changed");
  }
  static string Role(AutomationElement e){
   var t=e.Current.ControlType;
@@ -111,6 +128,9 @@ class Panel {
  static string Signature(AutomationElement e){return documentId+"|"+Key(e)+"|"+Role(e)+"|"+Clean(e.Current.Name);}
  static void Apply(AutomationElement e,string op,string value){
   if(!Safe(e)||!e.Current.IsEnabled)throw new Exception("Unavailable control");
+  // Chrome UIA actions can activate the render host when the popup is in the background.
+  IntPtr active=GetForegroundWindow();
+  if(active!=hwnd&&!IsChild(hwnd,active))throw new Exception("Panel inactive. Read only until focused.");
   object p;
   if(op=="fill"&&Role(e)=="field"&&e.TryGetCurrentPattern(ValuePattern.Pattern,out p)){
    if(((ValuePattern)p).Current.IsReadOnly)throw new Exception("Read only");
@@ -134,10 +154,13 @@ class Panel {
    Thread.Sleep(180);
   }
   Guard();
+  bool changed=false;
   foreach(var line in r.lines){
    var parts=line.Split(new[]{' '},3);
    var op=parts[0];
    if(op=="quiet")return new {text="ok"};
+   int remaining=changed?2:0;
+   Observe:
    Guard();
    var items=document.FindAll(TreeScope.Descendants,Condition.TrueCondition);
    if(op=="view"||op=="read"){
@@ -162,11 +185,16 @@ class Panel {
      }
     }
     Guard();
+    if(remaining>0 && text.Length==0 && result.Count==0){
+     remaining--;
+     Thread.Sleep(180);
+     goto Observe;
+    }
     if(op=="read"){
      var s=text.ToString().Trim();
-     return new {text=r.offset>=s.Length?"(empty)":s.Substring(r.offset,Math.Min(r.limit,s.Length-r.offset))};
+     return new {panel=documentId,text=r.offset>=s.Length?"(empty)":s.Substring(r.offset,Math.Min(r.limit,s.Length-r.offset))};
     }
-    return new {title=Clean(document.Current.Name),extension=documentId.Split('|')[3],controls=result};
+    return new {panel=documentId,title=Clean(document.Current.Name),extension=documentId.Split('|')[3],controls=result};
    }
    string expected;
    if(parts.Length<2||!r.refs.TryGetValue(parts[1],out expected))throw new Exception("Refresh panel view");
@@ -177,6 +205,7 @@ class Panel {
    if(target==null)throw new Exception("Panel changed. Refresh view");
    Guard();
    Apply(target,op,parts.Length>2?parts[2]:"");
+   changed=true;
    Thread.Sleep(100);
   }
   return new {text="ok"};

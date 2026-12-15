@@ -1,0 +1,20 @@
+{
+  "name": "pasha-browser",
+  "interface": {
+    "displayName": "Local Browser"
+  },
+  "plugins": [
+    {
+      "name": "browser-lite",
+      "source": {
+        "source": "local",
+        "path": "./browser-lite"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

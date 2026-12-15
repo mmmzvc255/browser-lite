@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "browser-lite",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Управление активными и фоновыми вкладками Chrome и открытыми панелями расширений в Windows. Скачивание файлов и передача ссылок плагинам Codex, включая Google Drive.",
   "extensions": {
     "com.openai": {
@@ -15,6 +15,7 @@
     }
   }
 }
+
 
 
 

@@ -10,6 +10,7 @@
 | [v1.4.0](https://github.com/mmmzvc255/browser-lite/tree/v1.4.0) | 1.4.0 | Фоновые веб-вкладки и общая остановка |
 | [v1.5.0](https://github.com/mmmzvc255/browser-lite/tree/v1.5.0) | 1.5.0 | Ссылки, загрузки и работа с файлами |
 | [v1.6.0](https://github.com/mmmzvc255/browser-lite/tree/v1.6.0) | 1.6.0 | Всплывающие панели расширений |
+| [v1.6.1](https://github.com/mmmzvc255/browser-lite/tree/v1.6.1) | 1.6.0 | Обновление плагина с расширением 1.6.0 |
 
 ## Полнота архива
 
