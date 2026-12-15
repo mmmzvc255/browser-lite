@@ -98,6 +98,15 @@ function searchDocument(spec){
     }
   }
   if(stale())return {error:'Page changed or access expired'}
+  if(spec.overview){
+    const first=matches[0]
+    if(!first)return {total,partial}
+    const raw=blocks[first.index].raw
+    const start=Math.max(0,first.start-80),end=Math.min(raw.length,first.end+80)
+    const matched=clean(raw.slice(first.start,first.end))
+    const context=(start?'…':'')+raw.slice(start,first.start)+matched+raw.slice(first.end,end)+(end<raw.length?'…':'')
+    return {total,partial,context:clean(context)}
+  }
   const groups=[]
   const until=Math.min(deadline,Date.now()+120000)
   for(const hit of matches){
@@ -136,7 +145,7 @@ function searchDocument(spec){
   return {total,partial:partial||undefined,results}
 }
 
-async function searchTab(id,line,limit,offset,check,dispatch){
+async function searchTab(id,line,limit,offset,check,dispatch,overview=false){
   const show=/^show ([a-f0-9]{16})$/.exec(line)
   const search=/^search (?:context=([0-3]) )?(.+)$/.exec(line)
   if(!show&&(!search||!search[2].trim()||search[2].length>200||/^context=/.test(search[2].trim())))
@@ -144,7 +153,7 @@ async function searchTab(id,line,limit,offset,check,dispatch){
   if(!show&&(!Number.isSafeInteger(offset)||offset<0||limit!==undefined&&(!Number.isSafeInteger(limit)||limit<1)))throw Error('Invalid search range')
   const t=await webTab(id,check)
   if(t.discarded||t.frozen||t.status!=='complete')throw Error('Page unavailable')
-  const spec={href:t.url,session:generation,deadline:grant?.until||Number.MAX_SAFE_INTEGER}
+  const spec={overview,href:t.url,session:generation,deadline:grant?.until||Number.MAX_SAFE_INTEGER}
   if(show){
     if(grant?.mode==='read'||!dispatch)throw Error('Read-only task')
     spec.show=show[1]
@@ -159,6 +168,10 @@ async function searchTab(id,line,limit,offset,check,dispatch){
     throw Error(r.error)
   }
   if(show)return {id,visible:r.visible,state:r.visible?'verified':'dispatched'}
+  if(overview){
+    const status=r.total?'matched':r.partial?'partial':'no-match'
+    return JSON.stringify({id,source:reference(t.url),status,...r})
+  }
   const out={source:reference(t.url),coverage:'rendered',total:r.total,partial:r.partial,results:[],nextOffset:null}
   let count=0
   for(const group of r.results){

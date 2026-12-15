@@ -63,6 +63,26 @@ test('2.2 • main document text search via MCP and an isolated Chrome profile',
     assert.equal(await page.evaluate(()=>scrollY),0)
     assert.equal(await focus(),true)
   })
+  await t.test('multi-tab overview equals individual counts and leaves highlight handles intact',async()=>{
+    const otherId=tabs.find(t=>t.id!==id).id
+    const targets=[otherId,id,999999999]
+    await other.evaluate(()=>{document.body.innerText='Проверка'})
+    const rows=JSON.parse(await run('bg search '+targets.join(' ')+' -- Возврат денег')).rows
+    assert.deepEqual(rows.map(r=>r.id),targets)
+    assert.deepEqual(rows.map(r=>r.status),['no-match','matched','unavailable'])
+    assert.deepEqual(rows.map(r=>r.total),[0,3,null])
+    assert.equal(rows[1].source,hits.source)
+    assert.match(rows[1].context,/Возврат денег за 10 дней/)
+    for(const row of rows.slice(0,2)){
+      const one=JSON.parse(await run('bg '+row.id+'\nsearch Возврат денег'))
+      assert.equal(row.total,one.total)
+      assert.equal(row.source,one.source)
+    }
+    await other.evaluate(()=>document.body.dataset.virtualized='true')
+    const partial=JSON.parse(await run('bg search '+id+' '+otherId+' -- absent')).rows
+    assert.equal(partial[1].status,'partial')
+    assert.equal(await focus(),true)
+  })
   await t.test('show once, keep selection and focus, remove highlight after 5 seconds',async()=>{
     await page.evaluate(()=>getSelection().selectAllChildren(document.querySelector('h2')))
     const key=hits.results[1].ids[0]

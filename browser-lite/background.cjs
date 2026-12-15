@@ -87,35 +87,59 @@ async function dataSession(guard,feature){
   if(feature&&info.features?.[feature]!==1)throw Error('Requires Browser Lite 2.3')
   return info.session
 }
+function tabIds(value){
+  const ids=value.split(' ').map(Number)
+  if(new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<1))
+    throw Error('Use distinct positive tab IDs')
+  return ids
+}
+async function readTabs(ids,command,options,guard,unavailable){
+  const rows=[]
+  for(const id of ids){
+    guard()
+    try{
+      const value=await send({steps:'bg '+id+'\n'+command,offset:0,...options})
+      guard()
+      rows.push(JSON.parse(value))
+    }catch(error){
+      guard()
+      if(/^(OFF|Session changed)/.test(error.message)||!error.remote)throw error
+      rows.push(unavailable(id))
+    }
+  }
+  return rows
+}
+async function searchTabs(line,guard){
+  const parsed=/^bg search ((?:\d+ ){1,9}\d+) -- (.{1,200})$/.exec(line)
+  if(!parsed||!parsed[2].trim()||/^context=/.test(parsed[2].trim()))
+    throw Error('Use bg search ID ID ... -- text (2–10 tabs, 1–200 characters)')
+  const ids=tabIds(parsed[1])
+  const info=await caps()
+  guard()
+  requireCurrent(info)
+  if(info.features?.searchTabs!==1)throw Error('Requires Browser Lite 2.4')
+  const options={overview:true,featureSession:info.session,limit:1}
+  const rows=await readTabs(ids,'search '+parsed[2].trim(),options,guard,
+    id=>({id,status:'unavailable',total:null}))
+  return text(JSON.stringify({rows}))
+}
 async function compare(line,guard){
   const parsed=/^bg compare ((?:\d+ ){1,9}\d+) --(fields)? (.+)$/.exec(line)
   if(!parsed)throw Error('Use bg compare ID ID ... -- label or --fields label|label')
-  const ids=parsed[1].split(' ').map(Number),label=parsed[3].trim()
+  const ids=tabIds(parsed[1]),label=parsed[3].trim()
   const labels=parsed[2]?label.split('|').map(s=>s.trim()):null
   if(labels){
     if(labels.length<2||labels.length>5||labels.some(s=>!s||s.length>120)||
        new Set(labels.map(s=>s.toLowerCase())).size!==labels.length)
       throw Error('Use 2–5 distinct fields, up to 120 characters each')
   }else if(!label||label.length>120)throw Error('Use a label of 1–120 characters')
-  if(new Set(ids).size!==ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<1))
-    throw Error('Use distinct positive tab IDs')
   const featureSession=await dataSession(guard,labels?'fields':undefined)
   const command=labels?'extract fields '+labels.join('|'):'extract match '+label
-  const rows=[]
-  for(const id of ids){
-    guard()
-    try{
-      const value=await send({steps:'bg '+id+'\n'+command,featureSession,offset:0})
-      guard()
-      rows.push(JSON.parse(value))
-    }catch(error){
-      guard()
-      if(/^(OFF|Session changed)/.test(error.message)||!error.remote)throw error
-      const unavailable={status:'unavailable',value:null}
-      rows.push(labels?{id,source:null,title:null,fields:labels.map(()=>unavailable)}:
-        {id,source:null,title:null,...unavailable})
-    }
-  }
+  const rows=await readTabs(ids,command,{featureSession},guard,id=>{
+    const missing={status:'unavailable',value:null}
+    return labels?{id,source:null,title:null,fields:labels.map(()=>missing)}:
+      {id,source:null,title:null,...missing}
+  })
   return text(JSON.stringify(labels?{labels,rows}:{label,rows}))
 }
 function prepare(head,lines,key){
@@ -162,12 +186,14 @@ function display(head,cmd,diff,limit,offset,value){
 async function background({steps,limit,offset=0,requestId}){
   const [head,...lines] = steps.trim().split(/\r?\n/).filter(Boolean)
   const tab = /^bg \d+$/.test(head)
-  const manage=(!tab && /^bg (open|group apply|undo) /.test(head)) ||
+  const manage=(!tab && /^bg (open|group apply|undo|return) /.test(head)) ||
     (tab && lines.length===1 && /^(show|activate|mute|pin|reload|back|forward)\b/.test(lines[0]))
   const showing=tab&&manage&&/^show\b/.test(lines[0])
   if(showing&&!/^show [a-f0-9]{16}$/.test(lines[0]))throw Error('Use show with one match ID')
   const activation=tab&&manage&&/^activate\b/.test(lines[0])
-  if(activation&&!/^activate(?: focus)?$/.test(lines[0]))throw Error('Use activate [focus]')
+  if(activation&&!/^activate(?: focus)?(?: remember)?$/.test(lines[0]))throw Error('Use activate [focus] [remember]')
+  const returning=head.startsWith('bg return ')
+  if(returning&&!/^bg return [a-f0-9-]{36}$/.test(head))throw Error('Use bg return TOKEN')
   if(requestId!==undefined && ((!tab&&!manage) || typeof requestId!=='string' || !idPattern.test(requestId)))
     throw Error('requestId requires bg ID and 1-64 letters, digits, _ or -')
   if(/^bg popup\b/.test(head)) return panel.panel({steps,limit,offset})
@@ -183,6 +209,16 @@ async function background({steps,limit,offset=0,requestId}){
   if(head==='bg flows'||head==='bg scope')return text(await send({steps:head}))
   if(head==='bg caps') return diagnostics(await caps())
   if(/^bg update\b/.test(head))return updateExtension(head,guard)
+  if(/^bg search\b/.test(head))return searchTabs(head,guard)
+  if(/^bg related\b/.test(head)){
+    const info=await caps()
+    guard()
+    requireCurrent(info)
+    if(info.features?.related!==1)throw Error('Requires Browser Lite 2.4')
+    const result=await send({steps:head,featureSession:info.session})
+    guard()
+    return text(result)
+  }
   if(/^bg compare\b/.test(head))return compare(head,guard)
   if(/^bg files\b/.test(head)){
     if(!/^bg files(?: (?:all|pending|saved|interrupted|missing|unknown))?$/.test(head))
@@ -256,6 +292,8 @@ async function background({steps,limit,offset=0,requestId}){
   const info = await caps()
   guard()
   if(showing&&info.features?.search!==1)throw Error('Requires Browser Lite 2.2. No actions sent.')
+  if((returning||activation&&final.endsWith(' remember'))&&info.features?.returnTab!==1)
+    throw Error('Requires Browser Lite 2.4. No actions sent.')
   if(activation&&info.features?.activate!==1)throw Error('Requires Browser Lite 2.1. No actions sent.')
   if(flow&&info.features?.flows!==1)throw Error('Requires Browser Lite 2.0')
   if(needsData){
@@ -293,7 +331,8 @@ async function background({steps,limit,offset=0,requestId}){
   }
   if(result.state==='pending') throw Error('Pending. Check bg result '+id)
   const value = result.output
-  if(manage && tab && /^(activate(?: focus)?|reload|back|forward)$/.test(final)){
+  if(returning)maps.clear()
+  if(activation||manage&&tab&&/^(reload|back|forward)$/.test(final)){
     for(const entry of maps.keys())if(entry===head||entry.startsWith(head+' frame '))maps.delete(entry)
   }
   if(typeof value==='string') result.output = display(key,final,diff,limit,offset,value)

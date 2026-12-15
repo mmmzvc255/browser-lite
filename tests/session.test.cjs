@@ -100,3 +100,33 @@ test('line edits reconstruct repeated rows including insertion and deletion at b
   }
   assert.equal(worker.lineEdits(Array(501).fill('x'),Array(501).fill('y')),null)
 })
+test('2.4 commands require support before any browser operation',async()=>{
+  const {client}=await harness()
+  const run=client(async req=>{
+    assert.equal(req.steps,'bg caps')
+    return JSON.stringify({session:'a',protocol:2,status:'ON',features:{activate:1,search:1}})
+  })
+  for(const steps of ['bg 42\nactivate remember','bg related 42 https://fixture.test','bg search 42 57 -- cost',
+    'bg return 12345678-1234-1234-1234-123456789012'])await assert.rejects(run(steps),/2\.4/)
+  await assert.rejects(run('bg search 42 42 -- price'),/distinct/)
+  await assert.rejects(run('bg search 42 57 -- price\nc 1'),/single control/)
+})
+test('multi-tab search skips discarded documents and aborts on access change',async()=>{
+  const inspected=[]
+  const h=await harness(async({target})=>{
+    inspected.push(target.tabId)
+    return [{result:{total:0,partial:false}}]
+  })
+  h.chrome.windows={get:async()=>({type:'normal'})}
+  h.chrome.tabs.get=async id=>({...h.tab,id,discarded:id===42})
+  const run=h.client()
+  const rows=JSON.parse(await run('bg search 42 43 -- cost')).rows
+  assert.deepEqual(rows.map(r=>r.status),['unavailable','no-match'])
+  assert.deepEqual(inspected,[43])
+  const mixed=h.client(async req=>{
+    if(req.steps.startsWith('bg 43\n'))throw Object.assign(Error('Session changed'),{remote:true})
+    return h.handle(req)
+  })
+  await assert.rejects(mixed('bg search 42 43 44 -- cost'),/Session changed/)
+  assert.deepEqual(inspected,[43])
+})

@@ -60,6 +60,14 @@ test('2.0 • isolated Chrome, panel, access boundaries, guided workflows and re
   await t.test('read scope masks unrelated tab titles and prevents writes before first step',async()=>{
     assert.deepEqual((await json('bg scope')).ids,[id])
     assert.equal((await json('bg find')).total,1)
+    const rows=(await json('bg search '+id+' '+excluded+' -- Готово')).rows
+    assert.equal(rows[0].total,1)
+    assert.deepEqual(rows[1],{id:excluded,status:'unavailable',total:null})
+    const link=await worker.evaluate(async ({id,url})=>(await chrome.tabs.create({openerTabId:id,url,active:false})).id,{id,url:root+'/new'})
+    assert.deepEqual((await json('bg related '+id+' '+root)).candidates,[])
+    await worker.evaluate(id=>chrome.tabs.remove(id),link)
+    await assert.rejects(run(bg+'activate remember'),/Read-only/)
+    await assert.rejects(run('bg return 12345678-1234-1234-1234-123456789012'),/scope/)
     assert.ok(!(await run('bg tabs')).includes('Excluded'))
     assert.equal((await json('bg compare '+id+' '+excluded+' -- Готово')).rows[1].status,'unavailable')
     await assert.rejects(run('bg '+excluded+'\nr'),/scope/)
@@ -118,6 +126,8 @@ test('2.0 • isolated Chrome, panel, access boundaries, guided workflows and re
     await ui('configure',{mode:'write',tabs:[{id,origin:root}],minutes:5,popups:false})
     await assert.rejects(backend({steps:'bg panel-session'}),/Popup/)
     await assert.rejects(run('bg '+excluded+'\nactivate focus'),/scope/)
+    const denied=await json(bg+'activate remember')
+    assert.equal(denied.state,'rejected')
     assert.equal((await json(bg+'activate')).tab.active,true)
     assert.equal((await ui('state')).journal[0].op,'activate')
     await panel.bringToFront()

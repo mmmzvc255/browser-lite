@@ -90,13 +90,145 @@ async function toggle(id,field,value,check,dispatch,expected){
   const undo=expected?undefined:remember({type:'undo',id,field,previous,expected:snapshot(after)})
   return {id,field,previous,value,changed:true,undo}
 }
-async function activateTab(id,focus,check,dispatch){
+// Keep only creation evidence in this worker session. Never grant access to a child.
+const recentTabs=new Map()
+let creationTimer
+function expireCreations(){
+  clearTimeout(creationTimer)
+  const now=Date.now()
+  for(const [id,entry] of recentTabs){
+    const remaining=entry.time+120000-now
+    if(remaining>0){
+      creationTimer=setTimeout(expireCreations,remaining)
+      break
+    }
+    recentTabs.delete(id)
+  }
+}
+function trackCreation(tab){
+  if(!enabled||tab.incognito||expired()||restricted()&&!tabAllowed(tab))return
+  if(recentTabs.size>=100)recentTabs.delete(recentTabs.keys().next().value)
+  const entry={opener:tab.openerTabId,time:Date.now()}
+  recentTabs.set(tab.id,entry)
+  expireCreations()
+  // Chrome may attach openerTabId just after onCreated, before navigation commits.
+  if(entry.opener==null)chrome.tabs.get(tab.id).then(current=>{
+    if(recentTabs.get(tab.id)===entry)entry.opener=current.openerTabId
+  }).catch(()=>{if(recentTabs.get(tab.id)===entry)recentTabs.delete(tab.id)})
+}
+async function relatedTabs(line,check){
+  const parsed=/^bg related ([1-9]\d*) (https?:\/\/[^\s/?#]+)\/?(?: within=([1-9]\d{0,2}))?$/.exec(line)
+  const seconds=Number(parsed?.[3]||30)
+  if(!parsed||seconds>120)throw Error('Use bg related ID https://host [within=1..120]')
+  const expected=new URL(parsed[2])
+  if(expected.username||expected.password||expected.pathname!=='/'||parsed[2].includes('\\'))throw Error('Use an HTTP(S) origin')
+  const id=Number(parsed[1])
+  if(restricted()&&!grant.tabs.some(t=>t.id===id))throw Error('Outside task scope')
+  const source=await webTab(id,check)
+  const tabs=await chrome.tabs.query({windowType:'normal',url:sites})
+  check()
+  const current=await webTab(source.id,check)
+  if(current.url!==source.url)throw Error('Source changed. Check again.')
+  const candidates=[]
+  for(const tab of tabs){
+    const entry=recentTabs.get(tab.id)
+    if(!entry||tab.id===source.id||!tabAllowed(tab)||!usable(tab))continue
+    const age=Date.now()-entry.time
+    if(age<0||age>seconds*1000)continue
+    if(entry.opener!=null&&entry.opener!==source.id||tab.openerTabId!=null&&tab.openerTabId!==source.id)continue
+    const origin=new URL(tab.url).origin
+    const linked=entry.opener===source.id&&tab.openerTabId===source.id
+    if(!linked&&origin!==expected.origin)continue
+    const ready=tab.status==='complete'&&!tab.pendingUrl&&!tab.discarded&&!tab.frozen
+    const status=!ready?'unavailable':origin!==expected.origin?'different-site':linked?'linked':'unconfirmed'
+    candidates.push({id:tab.id,window:tab.windowId,origin,status,ageMs:age})
+  }
+  const status=!candidates.length?'none':candidates.length===1&&candidates[0].status==='linked'?'linked':'review'
+  return JSON.stringify({source:source.id,expected:expected.origin,status,candidates})
+}
+
+// Invalidate even if a manual switch or navigation is later reversed.
+function cancelReturns(matches){
+  for(const [key,plan] of plans){
+    if(plan.type==='return'&&matches(plan))plans.delete(key)
+  }
+}
+function tabLeft(id){
+  recentTabs.delete(id)
+  cancelReturns(plan=>plan.from===id||plan.to===id)
+}
+chrome.tabs.onCreated?.addListener(trackCreation)
+chrome.tabs.onRemoved?.addListener(tabLeft)
+chrome.tabs.onReplaced?.addListener((added,removed)=>tabLeft(removed))
+chrome.tabs.onDetached?.addListener(tabLeft)
+chrome.tabs.onUpdated?.addListener((id,changes)=>{
+  if(changes.url!==undefined||changes.status==='loading'||changes.discarded)
+    cancelReturns(plan=>plan.from===id||plan.to===id)
+  if(changes.status==='loading'||changes.url!==undefined){
+    for(const [child,entry] of recentTabs)if(entry.opener===id)recentTabs.delete(child)
+  }
+})
+chrome.tabs.onActivated?.addListener(({windowId,tabId})=>{
+  cancelReturns(plan=>windowId===plan.toWindow?tabId!==plan.to:
+    windowId===plan.fromWindow&&tabId!==plan.from)
+})
+chrome.windows?.onFocusChanged?.addListener(windowId=>{
+  cancelReturns(plan=>windowId!==plan.toWindow&&(!plan.switching||windowId!==chrome.windows.WINDOW_ID_NONE))
+})
+function readyForReturn(tab){
+  return tab&&usable(tab)&&tabAllowed(tab)&&!tab.pendingUrl&&!tab.discarded&&!tab.frozen&&tab.status==='complete'
+}
+async function prepareReturn(target,focus,check){
+  if(!readyForReturn(target))throw Error('Destination unavailable')
+  const windows=focus?(await chrome.windows.getAll()).filter(w=>w.focused):[await chrome.windows.get(target.windowId)]
+  const win=windows[0]
+  check()
+  if(windows.length!==1||win.type!=='normal'||win.incognito)throw Error('Previous window unavailable')
+  const [previous]=await chrome.tabs.query({windowId:win.id,active:true})
+  check()
+  if(!readyForReturn(previous)||previous.windowId!==win.id)throw Error('Previous tab unavailable or outside scope')
+  if(previous.id===target.id)return
+  return remember({type:'return',from:previous.id,fromWindow:win.id,to:target.id,
+    toWindow:target.windowId,focus,switching:true})
+}
+async function returnTab(key,check,dispatch){
+  const plan=plans.get(key)
+  if(plan?.type!=='return'||plan.switching||plan.busy)throw Error('Return unavailable')
+  plan.busy=true
+  try{
+    const [from,to,win]=await Promise.all([
+      webTab(plan.from,check),webTab(plan.to,check),chrome.windows.get(plan.toWindow)
+    ])
+    check()
+    const cross=plan.fromWindow!==plan.toWindow
+    if(plans.get(key)!==plan||plan.until<=Date.now()||!readyForReturn(from)||!readyForReturn(to)||
+       from.windowId!==plan.fromWindow||to.windowId!==plan.toWindow||!to.active||
+       plan.focus&&!win.focused||cross&&!from.active)throw Error('Tab or window changed. Return cancelled.')
+    dispatch()
+    if(cross)await chrome.windows.update(plan.fromWindow,{focused:true})
+    else await chrome.tabs.update(plan.from,{active:true})
+    check()
+    const restored=await webTab(plan.from,check)
+    const previousWindow=await chrome.windows.get(plan.fromWindow)
+    check()
+    if(!restored.active||restored.windowId!==plan.fromWindow||restored.url!==from.url||
+       plan.focus&&!previousWindow.focused)throw Error('Check active tab. Return not confirmed.')
+    return {id:plan.from,window:plan.fromWindow,active:true,focused:previousWindow.focused}
+  }finally{plans.delete(key)}
+}
+async function activateTab(id,focus,check,dispatch,rememberTab=false){
   const before=await webTab(id,check)
   const window=before.windowId
+  const key=rememberTab?await prepareReturn(before,focus,check):undefined
   async function verify(){
     const tab=await webTab(id,check)
     if(!tab.active||tab.windowId!==window||tab.url!==before.url) throw Error('Tab changed. Check active tab.')
     return tab
+  }
+  if(key){
+    const target=await webTab(id,check)
+    if(!plans.has(key)||target.windowId!==window||target.url!==before.url||target.active!==before.active)
+      throw Error('Tab changed. Check active tab.')
   }
   if(!before.active){
     dispatch()
@@ -109,6 +241,7 @@ async function activateTab(id,focus,check,dispatch){
   const raise=focus&&!win.focused
   if(raise){
     await verify()
+    if(key&&!plans.has(key))throw Error('Window changed. Check active window.')
     dispatch()
     await chrome.windows.update(window,{focused:true})
     check()
@@ -117,7 +250,13 @@ async function activateTab(id,focus,check,dispatch){
     check()
     if(!win.focused)throw Error('Focus not confirmed. Check active window.')
   }
+  const plan=plans.get(key)
+  if(plan){
+    plan.switching=false
+    plan.until=Date.now()+120000
+  }
   return {id,window,active:true,focused:win.focused,changed:!before.active||raise,
+    ...(plan?{returnToken:key,expiresInSec:120}:{}),
     ...(after.discarded||after.status!=='complete'?{loading:true}:{})}
 }
 async function manageTab(line,id,check,dispatch){
@@ -161,7 +300,9 @@ async function manageTab(line,id,check,dispatch){
     return toggle(plan.id,plan.field,plan.previous,check,dispatch,plan.expected)
   }
   if(id && /^show [a-f0-9]{16}$/.test(line))return searchTab(id,line,undefined,0,check,dispatch)
-  if(id && /^(?:activate|activate focus)$/.test(line)) return activateTab(id,line==='activate focus',check,dispatch)
+  if((match=/^bg return ([a-f0-9-]{36})$/.exec(line)))return returnTab(match[1],check,dispatch)
+  if(id&&/^activate(?: focus)?(?: remember)?$/.test(line))
+    return activateTab(id,line.includes(' focus'),check,dispatch,line.endsWith(' remember'))
   if(id && (match=/^(pin|mute) (on|off)$/.exec(line)))
     return toggle(id,match[1]==='pin'?'pinned':'muted',match[2]==='on',check,dispatch)
   if(id && /^(reload|back|forward)$/.test(line)) return navigate(id,line,check,dispatch)

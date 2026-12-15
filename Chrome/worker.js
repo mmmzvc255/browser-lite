@@ -66,6 +66,8 @@ async function setEnabled(on){
  for(const job of receipts.values())clearTimeout(job.cleanup)
  receipts.clear()
  plans.clear()
+ clearTimeout(creationTimer)
+ recentTabs.clear()
  generation=crypto.randomUUID()
  await chrome.storage.local.set({enabled:on&&!expired()})
  await persistJobs()
@@ -141,9 +143,13 @@ async function handleRequest(req){
  if(!lines.length && /^bg files(?: (?:all|pending|saved|interrupted|missing|unknown))?$/.test(head))
   return fileList(head.split(' ')[2],offset,limit,check)
  if(/^bg result [a-zA-Z0-9_-]{1,64}$/.test(head))return receipt(head.slice(10),req.consume===true)
+ if(!lines.length&&head.startsWith('bg related ')){
+  if(req.featureSession!==session)throw Error('Refresh session')
+  return relatedTabs(head,check)
+ }
  if(!lines.length && /^bg (?:find|duplicates)(?: |$)/.test(head)) return listTabs(head,limit,offset,check)
  if(!lines.length && head.startsWith('bg group preview ')) return previewGroup(head,check)
- if(!lines.length && /^bg (?:open|group apply|undo) /.test(head)) return startTask(req,null,[head],session,check)
+ if(!lines.length && /^bg (?:open|group apply|undo|return) /.test(head)) return startTask(req,null,[head],session,check)
  if(head==='bg panel-session'){
   if(caption!==undefined){
    const tabs=await chrome.tabs.query({active:true,windowType:'normal',url:sites})
@@ -181,7 +187,7 @@ async function handleRequest(req){
  if(req.frameId!==undefined&&(!Number.isSafeInteger(req.frameId)||req.frameId<0))throw Error('Invalid frame ID')
  if(lines.length===1&&lines[0].startsWith('search ')){
   if(req.frameId!==undefined||req.protocol!==undefined||req.featureSession!==session)throw Error('Use search in the main document')
-  return searchTab(id,lines[0],limit,offset,check)
+  return searchTab(id,lines[0],limit,offset,check,undefined,req.overview===true)
  }
  if(req.protocol!==undefined)return startTask(req,id,lines,session,check)
  if(lines.length===1 && /^(?:frames$|delta(?: |$)|extract )/.test(lines[0])){

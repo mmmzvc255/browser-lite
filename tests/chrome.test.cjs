@@ -28,6 +28,10 @@ test('Chrome MV3: real injection, form, background waits, document binding and O
   assert.equal(caps.bridge,'connected',JSON.stringify(caps))
   assert.equal(caps.status,'ON')
   const server=require('node:http').createServer((req,res)=>{
+    if(req.url==='/redirect'){
+      res.writeHead(302,{Location:root+'/final'})
+      return res.end()
+    }
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
     res.end(fixture)
   })
@@ -59,6 +63,33 @@ test('Chrome MV3: real injection, form, background waits, document binding and O
   assert.equal(await foreground.locator('#typing').inputValue(),'keep typing')
   assert.equal(JSON.parse(await run('bg result save-1')).state,'verified')
   const parsed=async(...args)=>JSON.parse(await run(...args))
+  await t.test('fresh opener evidence, simultaneous tabs, redirects and missing opener',async()=>{
+    const create=async (path,openerTabId)=>worker.evaluate(async options=>{
+      const created=await chrome.tabs.create(options)
+      for(let i=0;i<100;i++){
+        const tab=await chrome.tabs.get(created.id)
+        if(tab.status==='complete'&&tab.url?.startsWith('http')&&!tab.pendingUrl)return tab.id
+        await sleep(20)
+      }
+      throw Error('Fixture did not load')
+    },{url:root+path,active:false,openerTabId})
+    const first=await create('/redirect',id)
+    const request='bg related '+id+' '+root+' within=120'
+    const initial=await parsed(request)
+    assert.equal(initial.candidates.find(row=>row.id===first)?.status,'linked',JSON.stringify(initial))
+    const [second,manual]=await Promise.all([create('/invoice',id),create('/manual')])
+    const multiple=await parsed(request)
+    assert.equal(multiple.status,'review')
+    assert.equal(multiple.candidates.find(row=>row.id===second)?.status,'linked')
+    assert.equal(multiple.candidates.find(row=>row.id===manual)?.status,'unconfirmed')
+    const mismatch=await parsed('bg related '+id+' https://other.test')
+    assert.equal(mismatch.candidates.find(row=>row.id===first)?.status,'different-site')
+    assert.ok(!mismatch.candidates.some(row=>row.id===manual))
+    await worker.evaluate(child=>{recentTabs.get(child).time-=121000},first)
+    assert.ok(!(await parsed(request)).candidates.some(row=>row.id===first))
+    await worker.evaluate(ids=>chrome.tabs.remove(ids),[first,second,manual])
+    assert.equal(await foreground.evaluate(()=>document.hasFocus()),true)
+  })
   const windowId=(await parsed('bg find -- fixture')).tabs.find(t=>t.id===id).window
   const otherWindow=await worker.evaluate(async url=>(await chrome.windows.create({url,focused:false})).id,root+'/second-window')
   await foreground.bringToFront()
@@ -114,6 +145,37 @@ test('Chrome MV3: real injection, form, background waits, document binding and O
   }
   assert.equal(await foreground.evaluate(()=>document.hasFocus()&&document.activeElement.id==='typing'),true)
   assert.equal(await foreground.locator('#typing').inputValue(),'keep typing')
+  await t.test('one-use return across windows preserves input',async()=>{
+    const original=await worker.evaluate(async win=>(await chrome.tabs.query({windowId:win,active:true}))[0].id,windowId)
+    // A separate window keeps this test independent of the activation tests below.
+    const extra=await worker.evaluate(async url=>{
+      const win=await chrome.windows.create({url,focused:false})
+      return {id:win.id,tab:win.tabs[0].id}
+    },root+'/return-test')
+    try{
+      await worker.evaluate(async id=>{
+        for(let i=0;i<100;i++){
+          const tab=await chrome.tabs.get(id)
+          if(tab.url?.startsWith('http')&&tab.status==='complete')return
+          await sleep(20)
+        }
+        throw Error('Return destination unavailable')
+      },extra.tab)
+      const shown=await parsed('bg '+extra.tab+'\nactivate focus remember','focus-and-save')
+      assert.equal(shown.state,'verified',JSON.stringify(shown))
+      assert.ok(shown.tab.returnToken,JSON.stringify(shown))
+      const back='bg return '+shown.tab.returnToken
+      const receipt=await parsed(back,'back-to-letter')
+      assert.equal(receipt.state,'verified',JSON.stringify(receipt))
+      assert.equal(receipt.tab.id,original)
+      assert.equal(receipt.tab.focused,true)
+      assert.equal(await foreground.locator('#typing').inputValue(),'keep typing')
+      assert.deepEqual(await parsed(back,'back-to-letter'),receipt)
+      assert.equal((await parsed(back)).state,'rejected')
+    }finally{
+      await worker.evaluate(id=>chrome.windows.remove(id),extra.id)
+    }
+  })
   await t.test('activate in another window, keep focus by default, request it separately',async()=>{
     assert.equal(caps.features.activate,1)
     const cmd='bg '+secondId+'\nactivate'
@@ -135,16 +197,50 @@ test('Chrome MV3: real injection, form, background waits, document binding and O
     assert.equal(await worker.evaluate(async id=>(await chrome.windows.get(id)).focused,windowId),true)
     assert.equal(await foreground.locator('#typing').inputValue(),'keep typing')
   })
+  await t.test('same-window return respects manual switches',async()=>{
+    await foreground.bringToFront()
+    const original=await worker.evaluate(async win=>(await chrome.tabs.query({windowId:win,active:true}))[0].id,windowId)
+    const local=await parsed(bg+'activate remember')
+    assert.equal((await parsed('bg return '+local.tab.returnToken)).tab.id,original)
+    const manual=await parsed(bg+'activate remember')
+    await foreground.bringToFront()
+    await page.bringToFront()
+    assert.equal((await parsed('bg return '+manual.tab.returnToken)).state,'rejected')
+    assert.equal(await page.evaluate(()=>document.hasFocus()),true)
+  })
+  await t.test('return expires, refuses closed or navigated tabs and clears on stop',async()=>{
+    const pick=async()=>{
+      await thirdPage.bringToFront()
+      const result=await parsed(bg+'activate remember')
+      assert.ok(result.tab?.returnToken,JSON.stringify(result))
+      return result.tab.returnToken
+    }
+    const expired=await pick()
+    await worker.evaluate(key=>{plans.get(key).until=Date.now()-1},expired)
+    assert.equal((await parsed('bg return '+expired)).state,'rejected')
+    const stale=await pick()
+    await thirdPage.goto(root+'/changed')
+    assert.equal((await parsed('bg return '+stale)).state,'rejected')
+    const closed=await pick()
+    await thirdPage.close()
+    assert.equal((await parsed('bg return '+closed)).state,'rejected')
+    assert.equal(await page.evaluate(()=>document.hasFocus()),true)
+  })
   const changing=run(bg+'wait text 1800 Other')
   await pause(180)
   await page.reload()
   await page.locator('#msg').evaluate(el=>el.textContent='Other')
   assert.notEqual(JSON.parse(await changing).state,'matched')
-  const waiting=run(bg+'wait text 30000 absent')
+  await foreground.bringToFront()
+  const pendingReturn=(await parsed(bg+'activate remember')).tab.returnToken
+  assert.ok(pendingReturn)
+  const waiting=assert.rejects(run(bg+'wait text 30000 absent'),/OFF/)
   await pause(180)
   assert.equal(await run('bg stop'),'OFF')
-  await assert.rejects(waiting,/OFF/)
+  await waiting
   assert.equal(JSON.parse(await run('bg caps')).status,'OFF')
   await assert.rejects(run(bg+'r'),/OFF/)
   await assert.rejects(run(bg+'activate focus'),/OFF/)
+  assert.equal(await worker.evaluate(()=>plans.size+recentTabs.size),0)
+  await assert.rejects(run('bg return '+pendingReturn),/OFF/)
 })
