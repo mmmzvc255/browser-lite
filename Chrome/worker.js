@@ -1,4 +1,4 @@
-importScripts('tasks.js','tab-tools.js','data.js','downloads.js')
+importScripts('tasks.js','tab-tools.js','data.js','downloads.js','updates.js')
 let enabled=false, generation='', port, retries=0
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -59,6 +59,7 @@ async function paint(){
 }
 async function setEnabled(on){
  enabled=false
+ updater.accessChanged()
  jobs.clear()
  frameIndex.clear()
  for(const job of receipts.values())clearTimeout(job.cleanup)
@@ -68,6 +69,7 @@ async function setEnabled(on){
  await chrome.storage.local.set({enabled:on})
  await persistJobs()
  enabled=on
+ updater.accessChanged()
  await paint()
  return enabled?'ON':'OFF'
 }
@@ -99,6 +101,7 @@ function boot(){
  return transition(async()=>{
   enabled=(await chrome.storage.local.get({enabled:true})).enabled===true
   await loadJobs(enabled)
+  await updater.boot()
   generation=crypto.randomUUID()
   connect()
   await paint()
@@ -113,6 +116,13 @@ chrome.action.onClicked.addListener(()=>transition(async()=>{
 const initialized=boot()
 async function handle(req){
  await initialized
+ const command=req.steps.trim()
+ const update=/^bg update(?: (status|check|now|on|off))?$/.exec(command)
+ if(update)return updater.run(update[1]||'now')
+ if(command==='bg stop'||command==='bg status'||command==='bg caps')return handleRequest(req)
+ return updater.activity(()=>handleRequest(req))
+}
+async function handleRequest(req){
  const {steps,limit,offset=0,caption}=req
  const [head,...lines]=steps.trim().split(/\r?\n/).filter(Boolean)
  if(head==='bg stop')return transition(()=>setEnabled(false))

@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "version": "1.9.1",
+  "files": {
+    "manifest.json": "6910e52e56b8559f91d35bfc2b4e3cf7b191a25d921de167e234fb406366d3f7",
+    "data.js": "c5917b058082c7e00e698c2ca752a2870be88263084f92907bc67133a714f018",
+    "downloads.js": "f113218fd8339ae89e4353eeb10e8fc604195481d071a169ab7faef62beaba16",
+    "tab-tools.js": "0727cb79eeba034279af3d7b0baf8495eb2e056a9fa3ddc44a9bd17af061a6f7",
+    "tasks.js": "da4de2ec55c7a02e27fc197c516286c3a3796c49a49751ad36d4db617a92db65",
+    "updates.js": "f3ddabae744deb118004a814d8c62ddf6a271bd08500740e6c035c16e566f50b",
+    "worker.js": "61931e289994b6c17db6a1248106248b89ca5dff2a468d838477aa2f422a839f"
+  }
+}

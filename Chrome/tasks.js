@@ -6,8 +6,9 @@ const validRequest = /^[a-zA-Z0-9_-]{1,64}$/
 function capabilities(){
   return JSON.stringify({protocol:2,extension:chrome.runtime.getManifest().version,
     session:generation,status:enabled?'ON':'OFF',maxSteps:15,
-    bg:'status stop caps tabs file files result find duplicates open group undo compare | view read ref click fill select check scroll download quiet wait expect mute pin reload back forward frames frame extract',
-    features:{data:1,compareTabs:10,rows:50,downloads:100,frames:40},
+    bg:'status stop caps update tabs file files result find duplicates open group undo compare | view read ref click fill select check scroll download quiet wait expect mute pin reload back forward frames frame extract',
+    features:{data:1,localUpdate:1,compareTabs:10,rows:50,downloads:100,frames:40},
+    automaticUpdates:updater.summary().automatic,
     conditions:['text','gone','enabled','navigation'],maxWaitMs:30000})
 }
 function receipt(id,consume=false){

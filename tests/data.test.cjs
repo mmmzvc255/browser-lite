@@ -47,7 +47,7 @@ test('Chrome 1.9 • data, forms and session downloads',{timeout:90000},async t=
   const {run}=pipe
   const json=async(steps,options={})=>JSON.parse(await run(steps,undefined,options))
   const caps=await json('bg caps')
-  assert.equal(caps.extension,'1.9.0')
+  assert.equal(caps.extension,JSON.parse(fs.readFileSync(path.join(ext,'manifest.json'),'utf8')).version)
   assert.equal(caps.plugin,caps.extension)
   const server=require('node:http').createServer((req,res)=>{
     const key=req.url.split('?')[0]

@@ -49,6 +49,35 @@ function diagnostics(info){
     private:{maxSteps:29,commands:'open new tabs tab close back forward reload dl files hover click fill select key type scroll tap wait view read quiet shot stop'}
   }))
 }
+async function updateExtension(head,guard){
+  if(!/^bg update(?: (status|check|now|on|off))?$/.test(head))
+    throw Error('Use bg update [status|check|now|on|off]')
+  const info=await caps()
+  guard()
+  if(info.features?.localUpdate!==1)
+    throw Error(info.error||'Reload Browser Lite Background 1.9.1 or later once in chrome://extensions.')
+  const result=JSON.parse(await send({steps:head}))
+  if(result.state!=='scheduled'||/ (?:status|check|off)$/.test(head))return text(JSON.stringify(result))
+  // Only poll diagnostics. Never retry a reload or replay an interrupted action.
+  const until=Date.now()+10000
+  await delay(900)
+  while(Date.now()<until){
+    guard()
+    const live=await caps()
+    guard()
+    if(live.bridge==='connected'&&live.extension===result.target&&live.session!==info.session){
+      invalidate()
+      return text(JSON.stringify({...result,state:'updated',previous:info.extension,current:live.extension,
+        automatic:live.automaticUpdates,access:live.status}))
+    }
+    if(live.bridge==='connected'&&live.session===info.session){
+      const state=await send({steps:'bg update status'}).then(JSON.parse).catch(()=>null)
+      if(state&&state.state!=='scheduled')return text(JSON.stringify(state))
+    }
+    await delay(350)
+  }
+  return text(JSON.stringify({...result,state:'unconfirmed',next:'bg caps'}))
+}
 async function dataSession(guard){
   const info=await caps()
   guard()
@@ -132,6 +161,7 @@ async function background({steps,limit,offset=0,requestId}){
   const current = epoch
   const guard = ()=>{if(epoch!==current) throw Error('Stopped. Check state before continuing.')}
   if(head==='bg caps') return diagnostics(await caps())
+  if(/^bg update\b/.test(head))return updateExtension(head,guard)
   if(/^bg compare\b/.test(head))return compare(head,guard)
   if(/^bg files\b/.test(head)){
     if(!/^bg files(?: (?:all|pending|saved|interrupted|missing|unknown))?$/.test(head))
