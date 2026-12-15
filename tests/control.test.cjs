@@ -65,7 +65,7 @@ test('2.0 • isolated Chrome, panel, access boundaries, guided workflows and re
     await assert.rejects(run('bg '+excluded+'\nr'),/scope/)
     const v=await run(bg+'v')
     const field=v.match(/(\d+) text Name/)[1],btn=v.match(/(\d+) submit/)[1]
-    for(const cmd of ['f '+field+' SECRET','c '+btn,'dl '+btn,'scroll 200','pin on','reload','f '+field+' SECRET\nr']){
+    for(const cmd of ['f '+field+' SECRET','c '+btn,'dl '+btn,'scroll 200','pin on','activate','activate focus','reload','f '+field+' SECRET\nr']){
       await assert.rejects(run(bg+cmd),/Read-only/)
     }
     await assert.rejects(run('bg open '+root+'/ window='+rows[0].window),/scope/)
@@ -109,6 +109,10 @@ test('2.0 • isolated Chrome, panel, access boundaries, guided workflows and re
   await t.test('write scope respects origin and separate, one-use approval, reversible changes only',async()=>{
     await ui('configure',{mode:'write',tabs:[{id,origin:root}],minutes:5,popups:false})
     await assert.rejects(backend({steps:'bg panel-session'}),/Popup/)
+    await assert.rejects(run('bg '+excluded+'\nactivate focus'),/scope/)
+    assert.equal((await json(bg+'activate')).tab.active,true)
+    assert.equal((await ui('state')).journal[0].op,'activate')
+    await panel.bringToFront()
     const plan=await ui('runFlow',{id,name:'Действие'})
     assert.equal(await page.evaluate(()=>window.actions),0)
     await ui('confirm',{token:plan.token})

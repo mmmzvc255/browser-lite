@@ -9,7 +9,7 @@ let chromium
 try { ({chromium}=require('playwright-core')) }
 catch { ({chromium}=createRequire(process.execPath)('playwright-core')) }
 
-const tool={name:'browser',description:'Chrome: bg tabs [filter], bg ID then v/r/d [filter], c ID, f ID text. bg stop/status/info/caps/scope/flows. bg help [topic] for data, forms, tabs, files, popup, flows, update, private.',
+const tool={name:'browser',description:'Chrome: bg tabs [filter], bg ID then v/r/d [filter], c ID, f ID text or activate [focus] on request. bg stop/status/info/caps/scope/flows/help [topic].',
  inputSchema:{type:'object',properties:{steps:{type:'string'},requestId:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,64}$',description:'Unique tab operation. Never retry uncertain writes.'},offset:{type:'integer',minimum:0,description:'Skip rows or read characters'},limit:{type:'integer',minimum:1,description:'12 controls or 600 chars'}},required:['steps'],additionalProperties:false}}
 let browser,ctx,page,serial=0,tabId=0
 const tabs=new Map(), refs=new Map()

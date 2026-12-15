@@ -90,6 +90,36 @@ async function toggle(id,field,value,check,dispatch,expected){
   const undo=expected?undefined:remember({type:'undo',id,field,previous,expected:snapshot(after)})
   return {id,field,previous,value,changed:true,undo}
 }
+async function activateTab(id,focus,check,dispatch){
+  const before=await webTab(id,check)
+  const window=before.windowId
+  async function verify(){
+    const tab=await webTab(id,check)
+    if(!tab.active||tab.windowId!==window||tab.url!==before.url) throw Error('Tab changed. Check active tab.')
+    return tab
+  }
+  if(!before.active){
+    dispatch()
+    await chrome.tabs.update(id,{active:true})
+    check()
+  }
+  let after=await verify()
+  let win=await chrome.windows.get(window)
+  check()
+  const raise=focus&&!win.focused
+  if(raise){
+    await verify()
+    dispatch()
+    await chrome.windows.update(window,{focused:true})
+    check()
+    after=await verify()
+    win=await chrome.windows.get(window)
+    check()
+    if(!win.focused)throw Error('Focus not confirmed. Check active window.')
+  }
+  return {id,window,active:true,focused:win.focused,changed:!before.active||raise,
+    ...(after.discarded||after.status!=='complete'?{loading:true}:{})}
+}
 async function manageTab(line,id,check,dispatch){
   let match
   if((match=/^bg open (\S+) window=(\d+)$/.exec(line))){
@@ -130,6 +160,7 @@ async function manageTab(line,id,check,dispatch){
     const plan=take(match[1],'undo')
     return toggle(plan.id,plan.field,plan.previous,check,dispatch,plan.expected)
   }
+  if(id && /^(?:activate|activate focus)$/.test(line)) return activateTab(id,line==='activate focus',check,dispatch)
   if(id && (match=/^(pin|mute) (on|off)$/.exec(line)))
     return toggle(id,match[1]==='pin'?'pinned':'muted',match[2]==='on',check,dispatch)
   if(id && /^(reload|back|forward)$/.test(line)) return navigate(id,line,check,dispatch)

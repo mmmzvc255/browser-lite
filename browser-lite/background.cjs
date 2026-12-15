@@ -153,7 +153,9 @@ async function background({steps,limit,offset=0,requestId}){
   const [head,...lines] = steps.trim().split(/\r?\n/).filter(Boolean)
   const tab = /^bg \d+$/.test(head)
   const manage=(!tab && /^bg (open|group apply|undo) /.test(head)) ||
-    (tab && lines.length===1 && /^(mute|pin|reload|back|forward)\b/.test(lines[0]))
+    (tab && lines.length===1 && /^(activate|mute|pin|reload|back|forward)\b/.test(lines[0]))
+  const activation=tab&&manage&&/^activate\b/.test(lines[0])
+  if(activation&&!/^activate(?: focus)?$/.test(lines[0]))throw Error('Use activate [focus]')
   if(requestId!==undefined && ((!tab&&!manage) || typeof requestId!=='string' || !idPattern.test(requestId)))
     throw Error('requestId requires bg ID and 1-64 letters, digits, _ or -')
   if(/^bg popup\b/.test(head)) return panel.panel({steps,limit,offset})
@@ -228,6 +230,7 @@ async function background({steps,limit,offset=0,requestId}){
   }
   const info = await caps()
   guard()
+  if(activation&&info.features?.activate!==1)throw Error('Requires Browser Lite 2.1. No actions sent.')
   if(flow&&info.features?.flows!==1)throw Error('Requires Browser Lite 2.0')
   if(needsData){
     requireCurrent(info)
@@ -264,7 +267,7 @@ async function background({steps,limit,offset=0,requestId}){
   }
   if(result.state==='pending') throw Error('Pending. Check bg result '+id)
   const value = result.output
-  if(manage && tab && /^(reload|back|forward)$/.test(final)){
+  if(manage && tab && /^(activate(?: focus)?|reload|back|forward)$/.test(final)){
     for(const entry of maps.keys())if(entry===head||entry.startsWith(head+' frame '))maps.delete(entry)
   }
   if(typeof value==='string') result.output = display(key,final,diff,limit,offset,value)

@@ -6,8 +6,8 @@ const validRequest = /^[a-zA-Z0-9_-]{1,64}$/
 function capabilities(){
   return JSON.stringify({protocol:2,extension:chrome.runtime.getManifest().version,
     session:generation,status:enabled?'ON':'OFF',maxSteps:15,
-    bg:'scope flows flow status stop caps update tabs file files result find duplicates open group undo compare | view read ref click fill select check scroll download quiet wait expect mute pin reload back forward frames frame extract',
-    features:{scopes:1,flows:1,data:1,localUpdate:1,compareTabs:10,rows:50,downloads:100,frames:40},
+    bg:'scope flows flow status stop caps update tabs file files result find duplicates open group undo compare | view read ref click fill select check scroll download quiet wait expect mute pin activate reload back forward frames frame extract',
+    features:{activate:1,scopes:1,flows:1,data:1,localUpdate:1,compareTabs:10,rows:50,downloads:100,frames:40},
     automaticUpdates:updater.summary().automatic,
     conditions:['text','gone','enabled','navigation'],maxWaitMs:30000})
 }
@@ -53,7 +53,7 @@ function startTask(req,id,lines,session,check){
     return receipt(key)
   }
   if(receipts.size>=4096) throw Error('Receipt limit reached for this session')
-  const management=lines.length===1 && (id===null||/^(mute|pin|reload|back|forward)\b/.test(lines[0]))
+  const management=lines.length===1 && (id===null||/^(activate|mute|pin|reload|back|forward)\b/.test(lines[0]))
   const flow=lines.length===1&&/^flow /.test(lines[0])
   const batch=management||flow?null:parseBatch(lines)
   if(req.frameId!==undefined&&(management||flow||batch.condition?.kind==='navigation'))
