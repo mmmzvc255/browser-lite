@@ -27,7 +27,7 @@ const updater=(()=>{
     return JSON.stringify(canonical(settings))
   }
   async function localFile(name){
-    if(!/^(?:manifest\.json|release\.json|[A-Za-z0-9_-]+\.js)$/.test(name))throw Error('unexpected-file')
+    if(!/^(?:manifest\.json|release\.json|[A-Za-z0-9_-]+\.(?:js|html|css))$/.test(name))throw Error('unexpected-file')
     const response=await fetch(chrome.runtime.getURL(name),{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(2500)})
     if(!response.ok)throw Error('missing-file')
     return response.arrayBuffer()
@@ -49,16 +49,17 @@ const updater=(()=>{
     const release=parse(await localFile('release.json'))
     const files=release.files
     if(release.version!==target||release.format!==1||!files||Object.keys(files).length>33||
-       !files['worker.js']||!files['updates.js']||files['manifest.json']!==await hash(bytes))
+       !files['panel.html']||!files['panel.css']||!files['panel.js']||!files['worker.js']||!files['updates.js']||files['manifest.json']!==await hash(bytes))
       return {state:'blocked',target,reason:'incomplete-release'}
     for(const [name,expected] of Object.entries(files)){
       if(name==='manifest.json')continue
-      if(!/^[a-zA-Z0-9_-]+\.js$/.test(name)||await hash(await localFile(name))!==expected)
+      if(!/^[a-zA-Z0-9_-]+\.(?:js|html|css)$/.test(name)||await hash(await localFile(name))!==expected)
         return {state:'blocked',target,reason:'checksum-mismatch'}
     }
     return {state:'available',target}
   }
   function busy(auto){
+    if(restricted())return 'task-scope'
     if(active>0)return 'active-request'
     if(auto&&Date.now()-lastActivity<quietTime)return 'recent-activity'
     for(const job of receipts.values())if(job.public.state==='pending'||job.output!==undefined)return 'active-task'
@@ -135,6 +136,7 @@ const updater=(()=>{
     }catch{if(valid())note({state:'blocked',target,reason:'reload-failed'})}
   }
   async function scan(install,auto){
+    if(install&&restricted())return note({state:'deferred',reason:'task-scope'})
     if(!enabled||(auto&&!automatic))return summary()
     if(scheduled!==undefined)return summary()
     const rev=revision

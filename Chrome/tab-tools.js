@@ -23,6 +23,7 @@ async function webTab(id,check){
   check()
   const t=await chrome.tabs.get(id)
   check()
+  assertTab(t)
   if(!usable(t)||t.pendingUrl) throw Error('Unavailable web tab')
   const win=await chrome.windows.get(t.windowId)
   check()
@@ -39,7 +40,7 @@ async function listTabs(line,limit,offset,check){
   const options={url:sites,windowType:'normal'}
   if(windows.length) options.windowId=Number(windows[0].slice(7))
   const q=words.join(' -- ').toLowerCase()
-  const tabs=(await chrome.tabs.query(options)).filter(t=>usable(t) &&
+  const tabs=(await chrome.tabs.query(options)).filter(t=>usable(t) && tabAllowed(t) &&
     filters.every(f=>flagsOf(t).includes(f)) &&
     (new URL(t.url).host+' '+(t.title||'')).toLowerCase().includes(q))
   check()

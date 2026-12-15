@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Browser Lite · Управление</title><link rel="stylesheet" href="panel.css">
+</head><body>
+<header><div class="brand"><svg viewBox="0 0 42 42" width="32" height="32" aria-hidden="true"><rect width="42" height="42" rx="10" fill="#143851"/><path d="M17 31H7V9H35V21M7 16H35" stroke="white" fill="none" stroke-width="2.4"/><path d="M19 19L37 26L30 28L35 35L31 38L26 30L22 35Z" fill="#55efcb"/></svg><strong>Browser Lite</strong><small id="version"></small></div><button id="stop">■ Стоп</button></header>
+<main>
+<section id="status"><span id="light"></span><div><strong id="current">Подключение…</strong><div id="detail"></div></div></section>
+<nav><button data-show="scope" class="selected">Доступ</button><button data-show="history">Журнал</button><button data-show="flows">Сценарии</button></nav>
+<div id="message" role="status" hidden></div>
+<section id="scope">
+<h2>Доступ на одну задачу</h2>
+<p>Выберите вкладки и срок. При смене сайта доступ к вкладке прекратится.</p>
+<div class="seg"><button id="read" class="selected">Только чтение</button><button id="write">С действиями</button></div>
+<label class="row"><b>Срок доступа</b><select id="minutes"><option value="5">5 минут</option><option value="15" selected>15 минут</option><option value="30">30 минут</option><option value="60">1 час</option></select></label>
+<label id="popRow" hidden><input type="checkbox" id="popups">Разрешить открытые панели расширений</label>
+<div class="row"><b id="count">Вкладки</b><button class="link" id="refresh">Обновить список</button></div>
+<input type="search" placeholder="Поиск по названию или сайту" aria-label="Найти вкладку" id="filter">
+<div id="tabs"></div>
+<button class="primary" id="apply" disabled>Применить ограничения</button>
+<button id="normal" hidden>Вернуть обычный режим</button>
+<p class="hint">После завершения срока доступ выключится. Для включения нажмите значок расширения в Chrome.</p>
+</section>
+<section id="history" hidden>
+<div class="row"><h2>Последние действия</h2><button class="link" id="clear">Очистить</button></div>
+<p>До 50 операций за сеанс. Содержимое страниц, адреса и текст ввода в журнал не попадают.</p>
+<div id="journal"></div>
+</section>
+<section id="flows" hidden>
+<h2>Сохранённые сценарии</h2>
+<p>Выберите вкладку и проверьте шаги перед запуском. Для клика потребуется отдельное подтверждение.</p>
+<select id="target" aria-label="Вкладка для сценария"></select>
+<div id="recipes"></div>
+<div id="review" hidden><strong>Подтвердите действие</strong><p id="prompt"></p><button id="confirm">Нажать кнопку</button><button id="cancel">Отмена</button></div>
+<pre id="output" hidden></pre>
+<details id="editor"><summary>Создать или изменить сценарий</summary>
+<label>Название<input id="name" maxlength="48" placeholder="Сводка заказов"></label>
+<label>Шаги, по одному на строке<textarea id="steps" rows="4" placeholder="wait Заказы&#10;table 1"></textarea></label>
+<p>До шести шагов. Условия <code>wait Текст</code> или <code>button Подпись</code>. Завершите строкой <code>table 1</code>, <code>links</code>, <code>read Фильтр</code> или <code>confirm Подпись</code>.</p>
+<p>Используйте только публичные подписи. Не вводите личные данные, коды и пароли.</p>
+<button class="primary" id="save">Сохранить</button>
+</details>
+</section>
+<footer>Alt + Shift + L <span id="auto"></span></footer>
+</main><script src="panel.js"></script></body></html>

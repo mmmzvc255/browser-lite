@@ -4,6 +4,7 @@ const { createHash, randomUUID } = require('node:crypto')
 const { setTimeout: delay } = require('node:timers/promises')
 const version = require('./plugin.json').version
 const panel = require('./panel.cjs')
+const {help,pack}=require('./guide.cjs')
 const maps = new Map(), last = new Map(), submitted = new Map()
 const text = value => [{type:'text', text:value}]
 const digest = value => createHash('sha256').update(value).digest('hex')
@@ -160,6 +161,12 @@ async function background({steps,limit,offset=0,requestId}){
   if(head==='bg stop') invalidate()
   const current = epoch
   const guard = ()=>{if(epoch!==current) throw Error('Stopped. Check state before continuing.')}
+  if(/^bg help(?: |$)/.test(head))return text(help(head.slice(8)))
+  if(head==='bg info'){
+    const c=await caps()
+    return text(JSON.stringify({plugin:version,extension:c.extension,bridge:c.bridge,status:c.status,auto:c.automaticUpdates,error:c.error}))
+  }
+  if(head==='bg flows'||head==='bg scope')return text(await send({steps:head}))
   if(head==='bg caps') return diagnostics(await caps())
   if(/^bg update\b/.test(head))return updateExtension(head,guard)
   if(/^bg compare\b/.test(head))return compare(head,guard)
@@ -203,12 +210,15 @@ async function background({steps,limit,offset=0,requestId}){
     guard()
     return text(result)
   }
-  const {cmds,diff} = manage?{cmds:lines,diff:false}:prepare(head,lines,key)
+  const flow=tab&&lines.length===1&&/^flow .+/.test(lines[0])
+  if(flow&&frameId!==undefined)throw Error('Use flow in the top-level document')
+  const {cmds,diff} = manage||flow?{cmds:lines,diff:false}:prepare(head,lines,key)
   const final = cmds.at(-1)||head, condition = /^(wait|expect)\b/.test(final)
   const implicit = !terminal.test(final)
   const payload = {steps:[head,...cmds].join('\n'),limit:limit||(/^view\b/.test(final)?12:600),offset,frameId}
+  if(flow)payload.limit=limit
   const enhanced = manage || condition || requestId!==undefined
-  const writing = cmds.some(c=>/^(click|fill|select|check|scroll|download)\b/.test(c))
+  const writing = flow || cmds.some(c=>/^(click|fill|select|check|scroll|download)\b/.test(c))
   const needsData = frameId!==undefined||cmds.some(c=>/^check\b/.test(c))
   if(!enhanced && !writing){
     if(needsData)payload.featureSession=await dataSession(guard)
@@ -218,6 +228,7 @@ async function background({steps,limit,offset=0,requestId}){
   }
   const info = await caps()
   guard()
+  if(flow&&info.features?.flows!==1)throw Error('Requires Browser Lite 2.0')
   if(needsData){
     requireCurrent(info)
     if(info.features?.data!==1)throw Error('Reload Browser Lite Background 1.9 in Chrome. No actions sent.')
@@ -264,7 +275,14 @@ async function background({steps,limit,offset=0,requestId}){
   }
   return text(JSON.stringify(result))
 }
-module.exports = background
+module.exports = async function browser(args){
+  if(!args.steps.trim().startsWith('bg brief '))return background(args)
+  const steps=args.steps.trim().replace(/^bg brief /,'bg ')
+  if(!/^bg (?:(?:find|files|duplicates|compare)(?: [^\n]*)?|\d+\r?\n(?:frames|extract (?:table [1-9]\d*|links)(?: rows=\d+)?))$/.test(steps))
+    throw Error('brief supports find, files, duplicates, compare, frames and extract')
+  const result=await background({...args,steps})
+  return text(pack(result[0].text))
+}
 
 function exchange(payload){
   return new Promise((resolve,reject)=>{

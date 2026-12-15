@@ -6,8 +6,8 @@ const validRequest = /^[a-zA-Z0-9_-]{1,64}$/
 function capabilities(){
   return JSON.stringify({protocol:2,extension:chrome.runtime.getManifest().version,
     session:generation,status:enabled?'ON':'OFF',maxSteps:15,
-    bg:'status stop caps update tabs file files result find duplicates open group undo compare | view read ref click fill select check scroll download quiet wait expect mute pin reload back forward frames frame extract',
-    features:{data:1,localUpdate:1,compareTabs:10,rows:50,downloads:100,frames:40},
+    bg:'scope flows flow status stop caps update tabs file files result find duplicates open group undo compare | view read ref click fill select check scroll download quiet wait expect mute pin reload back forward frames frame extract',
+    features:{scopes:1,flows:1,data:1,localUpdate:1,compareTabs:10,rows:50,downloads:100,frames:40},
     automaticUpdates:updater.summary().automatic,
     conditions:['text','gone','enabled','navigation'],maxWaitMs:30000})
 }
@@ -54,14 +54,15 @@ function startTask(req,id,lines,session,check){
   }
   if(receipts.size>=4096) throw Error('Receipt limit reached for this session')
   const management=lines.length===1 && (id===null||/^(mute|pin|reload|back|forward)\b/.test(lines[0]))
-  const batch=management?null:parseBatch(lines)
-  if(req.frameId!==undefined&&(management||batch.condition?.kind==='navigation'))
+  const flow=lines.length===1&&/^flow /.test(lines[0])
+  const batch=management||flow?null:parseBatch(lines)
+  if(req.frameId!==undefined&&(management||flow||batch.condition?.kind==='navigation'))
     throw Error('Use navigation and tab controls without a frame')
   const job={fingerprint,public:{requestId:key,state:'pending',steps:[]}}
   receipts.set(key,job)
   // Start after registration. No polling command can ever dispatch a write.
-  const work=management?tabTask(job,id,lines[0],check):executeTask(job,id,batch.actions,batch.condition,req,session,check)
-  work.catch(error=>{
+  const work=flow?flowTask(job,id,lines[0].slice(5),req,session,check):management?tabTask(job,id,lines[0],check):executeTask(job,id,batch.actions,batch.condition,req,session,check)
+  job.finished=work.catch(error=>{
     const report=job.public
     if(report.steps.at(-1)?.state==='pending') report.steps.at(-1).state='unknown'
     report.state=report.steps.some(s=>['unknown','dispatched'].includes(s.state))?'unknown':'rejected'
@@ -98,6 +99,7 @@ async function executeTask(job,id,actions,condition,req,session,check){
     check()
     const t=await chrome.tabs.get(id)
     check()
+    assertTab(t)
     if(!usable(t)||t.discarded||t.frozen) throw Error('Page unavailable')
     if(t.pendingUrl||t.status==='loading'){
       if(allowNavigation) return null

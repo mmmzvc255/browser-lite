@@ -20,6 +20,7 @@ function publish(dir=path.join(__dirname,'Chrome')){
     throw Error('Invalid Chrome version')
   if(manifest.name!=='Browser Lite Background'||manifest.background?.service_worker!=='worker.js'||manifest.manifest_version!==3)
     throw Error('Expected Browser Lite Background MV3')
+  read('panel.html');read('panel.css')
   const scripts=fs.readdirSync(dir).filter(name=>name.endsWith('.js')).sort()
   if(!scripts.includes('worker.js')||!scripts.includes('updates.js')||scripts.length>32)throw Error('Incomplete extension')
   for(const name of scripts){

@@ -9,8 +9,8 @@ let chromium
 try { ({chromium}=require('playwright-core')) }
 catch { ({chromium}=createRequire(process.execPath)('playwright-core')) }
 
-const tool={name:'browser',description:'Chrome: bg stop/status/caps, bg update [status|check|now|on|off] for local extension releases, bg result requestId, bg tabs [filter], bg file N, bg files [state], bg compare ID ID -- label. bg find/duplicates, bg open URL window=N, bg group preview/apply, bg undo. bg ID then mute/pin on|off or back/forward/reload. bg ID then frames, or optional frame N then extract table N [rows=20], extract links, check ID on|off. bg ID or bg popup [seconds] then f ID text, c ID. Tabs: s ID label, scroll px, dl ID, ref [ID]. End v/r/d [filter] or wait/expect text|gone|enabled|navigation ms [value].',
- inputSchema:{type:'object',properties:{steps:{type:'string'},requestId:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,64}$',description:'Unique ID for a bg tab batch. Reuse only to query the same operation in this session.'},offset:{type:'integer',minimum:0,description:'Skip matches (read: characters)'},limit:{type:'integer',minimum:1,description:'Background: 12 controls or 600 chars'}},required:['steps'],additionalProperties:false}}
+const tool={name:'browser',description:'Chrome: bg tabs [filter], bg ID then v/r/d [filter], c ID, f ID text. bg stop/status/info/caps/scope/flows. bg help [topic] for data, forms, tabs, files, popup, flows, update, private.',
+ inputSchema:{type:'object',properties:{steps:{type:'string'},requestId:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,64}$',description:'Unique tab operation. Never retry uncertain writes.'},offset:{type:'integer',minimum:0,description:'Skip rows or read characters'},limit:{type:'integer',minimum:1,description:'12 controls or 600 chars'}},required:['steps'],additionalProperties:false}}
 let browser,ctx,page,serial=0,tabId=0
 const tabs=new Map(), refs=new Map()
 const clean=s=>s.replace(/\s+/g,' ').trim()

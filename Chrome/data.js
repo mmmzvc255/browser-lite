@@ -15,6 +15,7 @@ async function framesOf(tab,check){
   for(const frame of found){
     if(!frame.result||!frame.documentId||!usable(frame.result))continue
     const {url,title,children}=frame.result
+    if(restricted()&&new URL(url).origin!==new URL(tab.url).origin)continue
     expected+=children
     let ref
     try{ref=reference(url)}catch{continue}
@@ -38,6 +39,7 @@ async function resolveFrame(tab,frameId,check){
     .catch(()=>[])
   check()
   if(frame?.documentId!==doc || !usable(frame.result)) throw Error('Frame changed. Refresh frames and view.')
+  assertFrame(tab.id,frame.result.url)
   return {url:frame.result.url,documentId:doc}
 }
 function extractPage(spec,href){

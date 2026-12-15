@@ -14,6 +14,7 @@
 | [v1.8.0](https://github.com/mmmzvc255/browser-lite/tree/v1.8.0) | 1.8.0 | Пакеты команд, проверка действий и управление вкладками |
 | [v1.9.0](https://github.com/mmmzvc255/browser-lite/tree/v1.9.0) | 1.9.0 | Таблицы, сравнение, фреймы и загрузки |
 | [v1.9.1](https://github.com/mmmzvc255/browser-lite/tree/v1.9.1) | 1.9.1 | Обновление локального расширения |
+| [v2.0.0](https://github.com/mmmzvc255/browser-lite/tree/v2.0.0) | 2.0.0 | Ограничения доступа, журнал и сценарии |
 
 ## Полнота архива
 

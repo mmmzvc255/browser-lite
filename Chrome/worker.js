@@ -1,4 +1,4 @@
-importScripts('tasks.js','tab-tools.js','data.js','downloads.js','updates.js')
+importScripts('tasks.js','tab-tools.js','data.js','downloads.js','updates.js','access.js','flows.js')
 let enabled=false, generation='', port, retries=0
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -20,7 +20,7 @@ async function invoke(id,line,origin,limit,offset,session,check,pageURL,document
  if(listen)chrome.downloads.onCreated.addListener(created)
  try{
   const target=documentId?{tabId:id,documentIds:[documentId]}:{tabId:id}
-  const [r]=await chrome.scripting.executeScript({target,func:step,args:[line,origin,limit||0,offset,session,pageURL]})
+  const [r]=await chrome.scripting.executeScript({target,func:step,args:[line,origin,limit||0,offset,session,pageURL,grant?.until||0]})
   check()
   const result=r?.result
   if(!result||result.error)return result
@@ -66,9 +66,9 @@ async function setEnabled(on){
  receipts.clear()
  plans.clear()
  generation=crypto.randomUUID()
- await chrome.storage.local.set({enabled:on})
+ await chrome.storage.local.set({enabled:on&&!expired()})
  await persistJobs()
- enabled=on
+ enabled=on&&!expired()
  updater.accessChanged()
  await paint()
  return enabled?'ON':'OFF'
@@ -100,6 +100,7 @@ function connect(){
 function boot(){
  return transition(async()=>{
   enabled=(await chrome.storage.local.get({enabled:true})).enabled===true
+  await restoreAccess()
   await loadJobs(enabled)
   await updater.boot()
   generation=crypto.randomUUID()
@@ -118,9 +119,12 @@ async function handle(req){
  await initialized
  const command=req.steps.trim()
  const update=/^bg update(?: (status|check|now|on|off))?$/.exec(command)
+ if(command==='bg scope')return JSON.stringify(inspectAccess())
+ if(expired()&&enabled)await transition(()=>setEnabled(false))
+ if(update&&restricted()&&!['status','check'].includes(update[1]))throw Error('Updates paused in task scope')
  if(update)return updater.run(update[1]||'now')
- if(command==='bg stop'||command==='bg status'||command==='bg caps')return handleRequest(req)
- return updater.activity(()=>handleRequest(req))
+ if(command==='bg status'||command==='bg caps')return handleRequest(req)
+ return updater.activity(()=>audited(req))
 }
 async function handleRequest(req){
  const {steps,limit,offset=0,caption}=req
@@ -129,8 +133,9 @@ async function handleRequest(req){
  if(head==='bg status')return enabled?'ON':'OFF'
  if(head==='bg caps')return capabilities()
  const session=generation
- const check=()=>{if(!enabled||session!==generation)throw Error('OFF')}
+ const check=()=>{checkTime();if(!enabled||session!==generation)throw Error('OFF')}
  check()
+ if(head==='bg flows'&&!lines.length){const items=await flowList();check();return JSON.stringify(items)}
  if(req.featureSession!==undefined&&req.featureSession!==session)throw Error('Session changed. Refresh view.')
  if(!lines.length && /^bg files(?: (?:all|pending|saved|interrupted|missing|unknown))?$/.test(head))
   return fileList(head.split(' ')[2],offset,limit,check)
@@ -143,7 +148,9 @@ async function handleRequest(req){
    const tabs=await chrome.tabs.query({active:true,windowType:'normal',url:sites})
    check()
    const clean=s=>s.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim()
-   if(typeof caption!=='string'||!tabs.some(t=>usable(t)&&t.title&&clean(caption).startsWith(clean(t.title))&&/^\s+[-–—]\s+Google Chrome/.test(clean(caption).slice(clean(t.title).length))))throw Error('Open panel on a regular web tab')
+   if(typeof caption!=='string')throw Error('Open panel on a regular web tab')
+   const matches=tabs.filter(t=>usable(t)&&t.title&&clean(caption).startsWith(clean(t.title))&&/^\s+[-–—]\s+Google Chrome/.test(clean(caption).slice(clean(t.title).length)))
+   if(!matches.length||restricted()&&(matches.length!==1||!tabAllowed(matches[0])))throw Error('Open panel on an unambiguous allowed tab')
   }
   return session
  }
@@ -155,7 +162,7 @@ async function handleRequest(req){
   const tabs=await chrome.tabs.query({url:sites})
   check()
   for(const t of tabs){
-   if(!usable(t))continue
+   if(!usable(t)||!tabAllowed(t))continue
    const u=new URL(t.url)
    const label=u.host+' '+(t.title||'').replace(/\s+/g,' ')
    if(!label.toLowerCase().includes(q))continue
@@ -167,11 +174,15 @@ async function handleRequest(req){
  }
  if(!/^bg \d+$/.test(head)||lines.length>15)throw Error('Use bg tabs or bg ID and up to 15 steps')
  const id=Number(head.slice(3))
+ if(restricted()){
+  const allowed=await chrome.tabs.get(id);check();assertTab(allowed)
+ }
  if(req.frameId!==undefined&&(!Number.isSafeInteger(req.frameId)||req.frameId<0))throw Error('Invalid frame ID')
  if(req.protocol!==undefined)return startTask(req,id,lines,session,check)
  if(lines.length===1 && /^(?:frames$|extract )/.test(lines[0])){
   const tab=await chrome.tabs.get(id)
   check()
+  assertTab(tab)
   if(!usable(tab)||tab.discarded||tab.frozen||tab.status==='loading'||tab.pendingUrl)throw Error('Page unavailable')
   if(lines[0]==='frames')return framesOf(tab,check)
   const scope=await resolveFrame(tab,req.frameId,check)
@@ -185,6 +196,7 @@ async function handleRequest(req){
   check()
   const t=await chrome.tabs.get(id)
   check()
+  assertTab(t)
   if(!usable(t)||t.discarded||t.status==='loading'||t.pendingUrl)throw Error('Page unavailable before step '+(index+1))
   const scope=await resolveFrame(t,req.frameId,check)
   check()
@@ -196,7 +208,8 @@ async function handleRequest(req){
   if(result.text!==undefined)return result.text
  }
 }
-function step(line,origin,limit,offset,session,pageURL){
+function step(line,origin,limit,offset,session,pageURL,deadline){
+ if(deadline&&Date.now()>=deadline)return {error:'OFF'}
  if(location.origin!==origin||location.href!==pageURL||document.prerendering)return {error:'Site changed'}
  const [op,...rest]=line.split(' '),arg=rest.join(' '),q=arg.toLowerCase()
  if(op==='quiet')return {text:'ok'}
@@ -268,6 +281,7 @@ function step(line,origin,limit,offset,session,pageURL){
   const link=el.closest('a[href]')
   if(link){
    if(op==='download'||link.hasAttribute('download')){
+    if(deadline)return {error:'Downloads outside task scope'}
     if(link.protocol==='blob:'||link.protocol==='data:'){
      const a=document.createElement('a')
      a.href=link.href;a.download=link.download||'';a.click()
