@@ -1,3 +1,4 @@
+importScripts('tasks.js','tab-tools.js')
 let enabled=false, generation='', port, retries=0
 const jobs=new Set()
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -32,7 +33,7 @@ function reference(href){
  }
  return (u.origin+u.pathname).slice(0,512)
 }
-async function invoke(id,line,origin,limit,offset,session,check,pageURL){
+async function invoke(id,line,origin,limit,offset,session,check,pageURL,documentId){
  const listen=line.startsWith('download ')
  let candidate
  const created=item=>{
@@ -40,10 +41,12 @@ async function invoke(id,line,origin,limit,offset,session,check,pageURL){
  }
  if(listen)chrome.downloads.onCreated.addListener(created)
  try{
-  const [r]=await chrome.scripting.executeScript({target:{tabId:id},func:step,args:[line,origin,limit||0,offset,session]})
+  const target=documentId?{tabId:id,documentIds:[documentId]}:{tabId:id}
+  const [r]=await chrome.scripting.executeScript({target,func:step,args:[line,origin,limit||0,offset,session,pageURL]})
   check()
   const result=r?.result
   if(!result||result.error)return result
+  result.documentId=r.documentId
   if(result.href)return {text:reference(result.href)}
   if(result.file){
    const url=new URL(result.file)
@@ -53,6 +56,7 @@ async function invoke(id,line,origin,limit,offset,session,check,pageURL){
    const options={url:url.href,saveAs:false,conflictAction:'uniquify'}
    if(result.name&&/^[^\\/:*?"<>|\x00-\x1f]{1,160}$/.test(result.name)&&!/[ .]$/.test(result.name))options.filename=result.name
    const job=await chrome.downloads.download(options)
+   check()
    return {text:await track(job,check)}
   }
   if(result.triggered){
@@ -76,6 +80,9 @@ async function paint(){
 async function setEnabled(on){
  enabled=false
  jobs.clear()
+ for(const job of receipts.values())clearTimeout(job.cleanup)
+ receipts.clear()
+ plans.clear()
  generation=crypto.randomUUID()
  await chrome.storage.local.set({enabled:on})
  enabled=on
@@ -120,14 +127,21 @@ chrome.action.onClicked.addListener(()=>transition(async()=>{
  if(!port){retries=0;connect()}
  await setEnabled(!enabled)
 }))
-boot()
-async function handle({steps,limit,offset=0,caption}){
+const initialized=boot()
+async function handle(req){
+ await initialized
+ const {steps,limit,offset=0,caption}=req
  const [head,...lines]=steps.trim().split(/\r?\n/).filter(Boolean)
  if(head==='bg stop')return transition(()=>setEnabled(false))
  if(head==='bg status')return enabled?'ON':'OFF'
+ if(head==='bg caps')return capabilities()
  const session=generation
  const check=()=>{if(!enabled||session!==generation)throw Error('OFF')}
  check()
+ if(/^bg result [a-zA-Z0-9_-]{1,64}$/.test(head))return receipt(head.slice(10),req.consume===true)
+ if(!lines.length && /^bg (?:find|duplicates)(?: |$)/.test(head)) return listTabs(head,limit,offset,check)
+ if(!lines.length && head.startsWith('bg group preview ')) return previewGroup(head,check)
+ if(!lines.length && /^bg (?:open|group apply|undo) /.test(head)) return startTask(req,null,[head],session,check)
  if(head==='bg panel-session'){
   if(caption!==undefined){
    const tabs=await chrome.tabs.query({active:true,windowType:'normal',url:sites})
@@ -157,6 +171,7 @@ async function handle({steps,limit,offset=0,caption}){
  }
  if(!/^bg \d+$/.test(head)||lines.length>15)throw Error('Use bg tabs or bg ID and up to 15 steps')
  const id=Number(head.slice(3))
+ if(req.protocol!==undefined)return startTask(req,id,lines,session,check)
  let origin
  if(lines.some((line,i)=>i<lines.length-1&&/^(read|view|quiet|ref|download)( |$)/.test(line)))throw Error('Observation or download must be last')
  if(!/^(read|view|quiet|ref|download)( |$)/.test(lines.at(-1)||''))lines.push('view')
@@ -173,8 +188,8 @@ async function handle({steps,limit,offset=0,caption}){
   if(result.text!==undefined)return result.text
  }
 }
-function step(line,origin,limit,offset,session){
- if(location.origin!==origin||document.prerendering)return {error:'Site changed'}
+function step(line,origin,limit,offset,session,pageURL){
+ if(location.origin!==origin||location.href!==pageURL||document.prerendering)return {error:'Site changed'}
  const [op,...rest]=line.split(' '),arg=rest.join(' '),q=arg.toLowerCase()
  if(op==='quiet')return {text:'ok'}
  if(op==='ref'&&!arg)return {href:location.href}
@@ -209,7 +224,7 @@ function step(line,origin,limit,offset,session){
   return {text:rows.join('\n')||'(empty)'}
  }
  const el=state.refs.get(rest[0]),value=rest.slice(1).join(' ')
- if(!el?.isConnected||el.matches(':disabled')||!el.getClientRects().length)return {error:'Refresh view'}
+ if(!el?.isConnected||el.matches(':disabled,[aria-disabled=true]')||!el.getClientRects().length||getComputedStyle(el).visibility!=='visible')return {error:'Refresh view'}
  if(op==='ref'){
   const a=el.closest('a[href]')
   return a?{href:a.href}:{error:'No link'}

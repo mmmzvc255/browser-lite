@@ -7,8 +7,8 @@ let chromium
 try { ({chromium}=require('playwright-core')) }
 catch { ({chromium}=createRequire(process.execPath)('playwright-core')) }
 
-const tool={name:'browser',description:'Chrome: bg stop/status, bg tabs [filter], bg file N. bg ID or bg popup [wait seconds] then f ID text, c ID. Tabs: s ID label, scroll px, dl ID, ref [ID]. End v/r/d [filter] controls/text/diff.',
- inputSchema:{type:'object',properties:{steps:{type:'string'},offset:{type:'integer',minimum:0,description:'Skip matches (read: characters)'},limit:{type:'integer',minimum:1,description:'Background: 12 controls or 600 chars'}},required:['steps'],additionalProperties:false}}
+const tool={name:'browser',description:'Chrome: bg stop/status/caps, bg result requestId, bg tabs [filter], bg file N. bg find/duplicates, bg open URL window=N, bg group preview/apply, bg undo. bg ID then mute/pin on|off or back/forward/reload. bg ID or bg popup [seconds] then f ID text, c ID. Tabs: s ID label, scroll px, dl ID, ref [ID]. End v/r/d [filter] or wait/expect text|gone|enabled|navigation ms [value].',
+ inputSchema:{type:'object',properties:{steps:{type:'string'},requestId:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,64}$',description:'Unique ID for a bg tab batch. Reuse only to query the same operation in this session.'},offset:{type:'integer',minimum:0,description:'Skip matches (read: characters)'},limit:{type:'integer',minimum:1,description:'Background: 12 controls or 600 chars'}},required:['steps'],additionalProperties:false}}
 let browser,ctx,page,serial=0,tabId=0
 const tabs=new Map(), refs=new Map()
 const clean=s=>s.replace(/\s+/g,' ').trim()
@@ -130,12 +130,13 @@ async function read(filter,offset,limit){
  }
  return result.slice(0,max)+(result.length>max?'…':'')||'(empty)'
 }
-async function run({steps,offset=0,limit}){
+async function run({steps,offset=0,limit,requestId}){
  if(/^(live|attach|current|chrome)\b/i.test(steps.trim())) throw Error('Use bg tabs. No window started.')
  const cmds=steps.trim().split(/\r?\n/).filter(Boolean)
  if(cmds.length>30 || !cmds.length || !Number.isSafeInteger(offset)||offset<0||
    (limit!==undefined&&(!Number.isSafeInteger(limit)||limit<1))) throw Error('Use 1–30 steps and valid bounds')
- if(/^bg\b/.test(cmds[0]))return require('./background.cjs')({steps,limit,offset})
+ if(/^bg\b/.test(cmds[0]))return require('./background.cjs')({steps,limit,offset,requestId})
+ if(requestId!==undefined)throw Error('requestId only supports background tabs')
  if(cmds.shift()!=='private'||!cmds.length) throw Error('Use bg tabs or bg ID. Isolated window requires private prefix.')
  let i=0
  try{
@@ -188,25 +189,40 @@ async function run({steps,offset=0,limit}){
   return [txt(await view('',offset,limit))]
  }catch(e){throw Error('Step '+i+': '+clean(e.message.split('\n')[0]).slice(0,160)+'. Check state before retrying.')}
 }
-async function dispatch(r){
+let stopEpoch=0
+async function dispatch(r,epoch){
  const send=o=>console.log(JSON.stringify({jsonrpc:'2.0',id:r.id,...o}))
  if(r.id===undefined)return
  switch(r.method){
-  case 'initialize':return send({result:{protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(r.params.protocolVersion)?r.params.protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'browser-lite',version:'1.6.1'}}})
+  case 'initialize':return send({result:{protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(r.params.protocolVersion)?r.params.protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'browser-lite',version:require('./plugin.json').version}}})
   case 'ping':return send({result:{}})
   case 'tools/list':return send({result:{tools:[tool]}})
   case 'tools/call':
    try{
     if(r.params.name!=='browser')throw Error('Unknown tool')
+    if(epoch!==stopEpoch && /^bg\b/.test(r.params.arguments.steps.trim()))throw Error('Cancelled by bg stop')
     return send({result:{content:await run(r.params.arguments)}})
    }catch(e){return send({result:{isError:true,content:[txt(e.message)]}})}
   default:return send({error:{code:-32601,message:'Method not found'}})
  }
 }
 ;(async()=>{
+ let queue=Promise.resolve()
  for await(const line of createInterface({input:process.stdin,crlfDelay:Infinity})){
-  try{await dispatch(JSON.parse(line))}catch(e){console.error(e.message)}
+  try{
+   const r=JSON.parse(line)
+   const urgent=r.id!==undefined&&r.method==='tools/call'&&r.params?.name==='browser'&&
+     r.params.arguments?.steps?.trim()==='bg stop'&&r.params.arguments.requestId===undefined
+   if(urgent){
+    const stopping=dispatch(r,++stopEpoch)
+    queue=Promise.allSettled([queue,stopping])
+   }else{
+    const epoch=stopEpoch
+    queue=queue.then(()=>dispatch(r,epoch)).catch(e=>console.error(e.message))
+   }
+  }catch(e){console.error(e.message)}
  }
+ await queue
  await stop()
 })()
 
