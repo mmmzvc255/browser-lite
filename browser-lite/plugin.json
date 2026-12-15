@@ -1,13 +1,13 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "browser-lite",
-  "version": "1.5.0",
-  "description": "Фоновое управление открытыми и новыми веб-вкладками Chrome через расширение Browser Lite Background. Скачивание файлов и передача ссылок плагинам Codex, включая Google Drive.",
+  "version": "1.6.0",
+  "description": "Управление активными и фоновыми вкладками Chrome и открытыми панелями расширений в Windows. Скачивание файлов и передача ссылок плагинам Codex, включая Google Drive.",
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "Browser Lite",
-        "shortDescription": "Фоновые вкладки Chrome",
+        "shortDescription": "Вкладки и панели Chrome",
         "category": "Productivity",
         "logo": "./assets/icon.svg",
         "composerIcon": "./assets/icon.svg"
@@ -15,6 +15,7 @@
     }
   }
 }
+
 
 
 

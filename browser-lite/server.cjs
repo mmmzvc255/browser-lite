@@ -7,7 +7,7 @@ let chromium
 try { ({chromium}=require('playwright-core')) }
 catch { ({chromium}=createRequire(process.execPath)('playwright-core')) }
 
-const tool={name:'browser',description:'Chrome: bg stop/status, bg tabs [filter] (* active), bg file N, bg ID then lines f ID text, c ID, s ID label, scroll px. End v/r/d [filter] controls/text/diff, ref [ID] for Drive or connector, dl ID to download.',
+const tool={name:'browser',description:'Chrome: bg stop/status, bg tabs [filter], bg file N. bg ID or bg popup [wait seconds] then f ID text, c ID. Tabs: s ID label, scroll px, dl ID, ref [ID]. End v/r/d [filter] controls/text/diff.',
  inputSchema:{type:'object',properties:{steps:{type:'string'},offset:{type:'integer',minimum:0,description:'Skip matches (read: characters)'},limit:{type:'integer',minimum:1,description:'Background: 12 controls or 600 chars'}},required:['steps'],additionalProperties:false}}
 let browser,ctx,page,serial=0,tabId=0
 const tabs=new Map(), refs=new Map()
@@ -192,7 +192,7 @@ async function dispatch(r){
  const send=o=>console.log(JSON.stringify({jsonrpc:'2.0',id:r.id,...o}))
  if(r.id===undefined)return
  switch(r.method){
-  case 'initialize':return send({result:{protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(r.params.protocolVersion)?r.params.protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'browser-lite',version:'1.5.0'}}})
+  case 'initialize':return send({result:{protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(r.params.protocolVersion)?r.params.protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'browser-lite',version:'1.6.0'}}})
   case 'ping':return send({result:{}})
   case 'tools/list':return send({result:{tools:[tool]}})
   case 'tools/call':
@@ -209,6 +209,7 @@ async function dispatch(r){
  }
  await stop()
 })()
+
 
 
 

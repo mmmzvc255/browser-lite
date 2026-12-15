@@ -121,19 +121,28 @@ chrome.action.onClicked.addListener(()=>transition(async()=>{
  await setEnabled(!enabled)
 }))
 boot()
-async function handle({steps,limit,offset=0}){
+async function handle({steps,limit,offset=0,caption}){
  const [head,...lines]=steps.trim().split(/\r?\n/).filter(Boolean)
  if(head==='bg stop')return transition(()=>setEnabled(false))
  if(head==='bg status')return enabled?'ON':'OFF'
  const session=generation
  const check=()=>{if(!enabled||session!==generation)throw Error('OFF')}
  check()
+ if(head==='bg panel-session'){
+  if(caption!==undefined){
+   const tabs=await chrome.tabs.query({active:true,windowType:'normal',url:sites})
+   check()
+   const clean=s=>s.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim()
+   if(typeof caption!=='string'||!tabs.some(t=>usable(t)&&t.title&&clean(caption).startsWith(clean(t.title))&&/^\s+[-–—]\s+Google Chrome/.test(clean(caption).slice(clean(t.title).length))))throw Error('Open panel on a regular web tab')
+  }
+  return session
+ }
  if(/^bg file \d+$/.test(head))return report(Number(head.slice(8)),check)
  if(head==='bg tabs'||head.startsWith('bg tabs ')){
   const q=head.slice(7).trim().toLowerCase()
   const rows=[]
   let skip=offset
-  const tabs=await chrome.tabs.query({url:sites,windowType:'normal'})
+  const tabs=await chrome.tabs.query({url:sites})
   check()
   for(const t of tabs){
    if(!usable(t))continue
@@ -142,7 +151,7 @@ async function handle({steps,limit,offset=0}){
    if(!label.toLowerCase().includes(q))continue
    if(skip>0){skip--;continue}
    if(rows.length>=Math.min(limit||10,40)){rows.push('…');break}
-   rows.push(t.id+' '+(t.active?'*':t.discarded?'~':'')+label.slice(0,90))
+   rows.push(t.id+' '+(t.discarded?'~':t.active?'*':'')+label.slice(0,90))
   }
   return rows.join('\n')||'(empty)'
  }
@@ -155,7 +164,7 @@ async function handle({steps,limit,offset=0}){
   check()
   const t=await chrome.tabs.get(id)
   check()
-  if(!usable(t)||t.active||t.discarded||t.status!=='complete'||t.pendingUrl)throw Error('Paused before step '+(index+1))
+  if(!usable(t)||t.discarded||t.status==='loading'||t.pendingUrl)throw Error('Page unavailable before step '+(index+1))
   origin??=new URL(t.url).origin
   if(origin!==new URL(t.url).origin)throw Error('Site changed')
   const result=await invoke(id,line,origin,limit,offset,session,check,t.url)
@@ -165,7 +174,7 @@ async function handle({steps,limit,offset=0}){
  }
 }
 function step(line,origin,limit,offset,session){
- if(location.origin!==origin||document.visibilityState!=='hidden'||document.hasFocus())return {error:'Tab visible or changed'}
+ if(location.origin!==origin||document.prerendering)return {error:'Site changed'}
  const [op,...rest]=line.split(' '),arg=rest.join(' '),q=arg.toLowerCase()
  if(op==='quiet')return {text:'ok'}
  if(op==='ref'&&!arg)return {href:location.href}
@@ -183,7 +192,7 @@ function step(line,origin,limit,offset,session){
   function* controls(root){
    for(const e of root.querySelectorAll('*')){
     if(e.shadowRoot)yield* controls(e.shadowRoot)
-    if(e.matches('button,a[href],input,textarea,select,summary,[role=button],[role=link],[role=menuitem],[role=option],[role=tab],[contenteditable=true]'))yield e
+    if(e.matches('button,a[href],input,textarea,select,summary,[role=button],[role=link],[role=menuitem],[role=option],[role=tab],[role=checkbox],[role=switch],[contenteditable=true]'))yield e
    }
   }
   for(const el of controls(document)){
@@ -224,6 +233,7 @@ function step(line,origin,limit,offset,session){
    if(op==='download')return {triggered:true}
   }
  }else if(op==='fill'||op==='select'){
+  if(document.hasFocus()&&el.matches(':focus'))return {error:'Field in use. Leave this field first.'}
   if(op==='select'&&el instanceof HTMLSelectElement){
    const opt=Array.from(el.options).find(o=>o.label===value)
    if(!opt)return {error:'Unknown option'}

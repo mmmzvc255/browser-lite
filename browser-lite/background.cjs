@@ -3,10 +3,11 @@ const maps=new Map(), last=new Map()
 let serial=0
 module.exports=async function background({steps,limit,offset}){
  const [head,...lines]=steps.trim().split(/\r?\n/).filter(Boolean)
+ if(/^bg popup\b/.test(head))return require('./panel.cjs').panel({steps,limit,offset})
  if(head==='bg stop'||head==='bg status'||/^bg (tabs(?: |$)|file \d+$)/.test(head)){
   if(lines.length)throw Error('Use a single control command')
   const result=await send({steps:head,limit,offset})
-  if(result[0].text==='OFF'){maps.clear();last.clear()}
+  if(result[0].text==='OFF'){maps.clear();last.clear();require('./panel.cjs').reset()}
   return result
  }
  const ids=maps.get(head)
