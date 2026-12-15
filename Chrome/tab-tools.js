@@ -160,6 +160,7 @@ async function manageTab(line,id,check,dispatch){
     const plan=take(match[1],'undo')
     return toggle(plan.id,plan.field,plan.previous,check,dispatch,plan.expected)
   }
+  if(id && /^show [a-f0-9]{16}$/.test(line))return searchTab(id,line,undefined,0,check,dispatch)
   if(id && /^(?:activate|activate focus)$/.test(line)) return activateTab(id,line==='activate focus',check,dispatch)
   if(id && (match=/^(pin|mute) (on|off)$/.exec(line)))
     return toggle(id,match[1]==='pin'?'pinned':'muted',match[2]==='on',check,dispatch)

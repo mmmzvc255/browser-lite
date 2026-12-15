@@ -63,6 +63,10 @@ test('2.0 • isolated Chrome, panel, access boundaries, guided workflows and re
     assert.ok(!(await run('bg tabs')).includes('Excluded'))
     assert.equal((await json('bg compare '+id+' '+excluded+' -- Готово')).rows[1].status,'unavailable')
     await assert.rejects(run('bg '+excluded+'\nr'),/scope/)
+    const hit=await json(bg+'search Готово')
+    assert.equal(hit.total,1)
+    await assert.rejects(run(bg+'show '+hit.results[0].ids[0]),/Read-only/)
+    await assert.rejects(run('bg '+excluded+'\nsearch document'),/scope/)
     const v=await run(bg+'v')
     const field=v.match(/(\d+) text Name/)[1],btn=v.match(/(\d+) submit/)[1]
     for(const cmd of ['f '+field+' SECRET','c '+btn,'dl '+btn,'scroll 200','pin on','activate','activate focus','reload','f '+field+' SECRET\nr']){

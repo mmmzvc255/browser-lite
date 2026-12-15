@@ -7,11 +7,11 @@ const {spawn}=require('node:child_process')
 const {createInterface}=require('node:readline')
 const {once}=require('node:events')
 const {base}=require('./harness.cjs')
-async function testPipe(dir,handle){
+async function testPipe(dir,handle,source=base,observe=()=>{}){
   const plugin=path.join(dir,'browser-lite')
   const name='BrowserLite_Test_'+randomUUID()
   const address=process.platform==='win32'?'\\\\.\\pipe\\'+name:path.join(dir,'bl.sock')
-  fs.cpSync(path.join(base,'browser-lite'),plugin,{recursive:true})
+  fs.cpSync(path.join(source,'browser-lite'),plugin,{recursive:true})
   const file=path.join(plugin,'background.cjs')
   const code=fs.readFileSync(file,'utf8')
   const changed=code.replace(/net\.createConnection\('[^']*BrowserLite_olalfhbh'\)/,()=> 'net.createConnection('+JSON.stringify(address)+')')
@@ -40,6 +40,7 @@ async function testPipe(dir,handle){
   let seq=0
   const requests=new Map()
   createInterface({input:proc.stdout}).on('line',line=>{
+    observe('out',line)
     const {id,result}=JSON.parse(line)
     const waiter=requests.get(id)
     requests.delete(id)
@@ -51,6 +52,7 @@ async function testPipe(dir,handle){
     const req={jsonrpc:'2.0',id:++seq,method:'tools/call',params:{name:'browser',arguments:{steps,requestId,...options}}}
     return new Promise((resolve,reject)=>{
       requests.set(seq,{resolve,reject})
+      observe('in',JSON.stringify(req))
       proc.stdin.write(JSON.stringify(req)+'\n')
     })
   }

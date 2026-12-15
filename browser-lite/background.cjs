@@ -153,7 +153,9 @@ async function background({steps,limit,offset=0,requestId}){
   const [head,...lines] = steps.trim().split(/\r?\n/).filter(Boolean)
   const tab = /^bg \d+$/.test(head)
   const manage=(!tab && /^bg (open|group apply|undo) /.test(head)) ||
-    (tab && lines.length===1 && /^(activate|mute|pin|reload|back|forward)\b/.test(lines[0]))
+    (tab && lines.length===1 && /^(show|activate|mute|pin|reload|back|forward)\b/.test(lines[0]))
+  const showing=tab&&manage&&/^show\b/.test(lines[0])
+  if(showing&&!/^show [a-f0-9]{16}$/.test(lines[0]))throw Error('Use show with one match ID')
   const activation=tab&&manage&&/^activate\b/.test(lines[0])
   if(activation&&!/^activate(?: focus)?$/.test(lines[0]))throw Error('Use activate [focus]')
   if(requestId!==undefined && ((!tab&&!manage) || typeof requestId!=='string' || !idPattern.test(requestId)))
@@ -201,6 +203,16 @@ async function background({steps,limit,offset=0,requestId}){
     frameId=Number(lines.shift().slice(6))
     if(!Number.isSafeInteger(frameId)||frameId<1)throw Error('Use a positive frame ID returned by frames')
   }
+  if(tab&&lines.length===1&&/^search\b/.test(lines[0])){
+    if(frameId!==undefined||requestId!==undefined)throw Error('Search main document without requestId')
+    const info=await caps()
+    guard()
+    requireCurrent(info)
+    if(info.features?.search!==1)throw Error('Requires Browser Lite 2.2')
+    const result=await send({steps:head+'\n'+lines[0],limit,offset,featureSession:info.session})
+    guard()
+    return text(result)
+  }
   const key=frameId===undefined?head:head+' frame '+frameId
   if(tab && lines.length===1 && /^(frames$|extract )/.test(lines[0])){
     if(requestId!==undefined)throw Error('Read-only command. Omit requestId.')
@@ -230,6 +242,7 @@ async function background({steps,limit,offset=0,requestId}){
   }
   const info = await caps()
   guard()
+  if(showing&&info.features?.search!==1)throw Error('Requires Browser Lite 2.2. No actions sent.')
   if(activation&&info.features?.activate!==1)throw Error('Requires Browser Lite 2.1. No actions sent.')
   if(flow&&info.features?.flows!==1)throw Error('Requires Browser Lite 2.0')
   if(needsData){

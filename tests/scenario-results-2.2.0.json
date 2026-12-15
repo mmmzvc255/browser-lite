@@ -1,0 +1,566 @@
+{
+  "2.1.0": {
+    "profile": 539,
+    "tasks": [
+      {
+        "id": 1,
+        "round": 1,
+        "in": 35,
+        "out": 47,
+        "ms": 10,
+        "calls": 1,
+        "total": 621
+      },
+      {
+        "id": 2,
+        "round": 1,
+        "in": 45,
+        "out": 79,
+        "ms": 95,
+        "calls": 1,
+        "total": 663
+      },
+      {
+        "id": 3,
+        "round": 1,
+        "in": 81,
+        "out": 471,
+        "ms": 17,
+        "calls": 2,
+        "total": 1091
+      },
+      {
+        "id": 4,
+        "round": 1,
+        "in": 81,
+        "out": 865,
+        "ms": 15,
+        "calls": 2,
+        "total": 1485
+      },
+      {
+        "id": 5,
+        "round": 1,
+        "in": 76,
+        "out": 67,
+        "ms": 9,
+        "calls": 2,
+        "total": 682
+      },
+      {
+        "id": 6,
+        "round": 1,
+        "in": 80,
+        "out": 64,
+        "ms": 44,
+        "calls": 2,
+        "total": 683
+      },
+      {
+        "id": 7,
+        "round": 1,
+        "in": 76,
+        "out": 73,
+        "ms": 14,
+        "calls": 2,
+        "total": 688
+      },
+      {
+        "id": 8,
+        "round": 1,
+        "in": 96,
+        "out": 369,
+        "ms": 14,
+        "calls": 2,
+        "total": 1004
+      },
+      {
+        "id": 9,
+        "round": 1,
+        "in": 49,
+        "out": 210,
+        "ms": 21,
+        "calls": 1,
+        "total": 798
+      },
+      {
+        "id": 10,
+        "round": 1,
+        "in": 113,
+        "out": 96,
+        "ms": 170,
+        "calls": 3,
+        "total": 748
+      },
+      {
+        "id": 1,
+        "round": 2,
+        "in": 35,
+        "out": 47,
+        "ms": 10,
+        "calls": 1,
+        "total": 621
+      },
+      {
+        "id": 2,
+        "round": 2,
+        "in": 45,
+        "out": 79,
+        "ms": 94,
+        "calls": 1,
+        "total": 663
+      },
+      {
+        "id": 3,
+        "round": 2,
+        "in": 81,
+        "out": 471,
+        "ms": 15,
+        "calls": 2,
+        "total": 1091
+      },
+      {
+        "id": 4,
+        "round": 2,
+        "in": 81,
+        "out": 865,
+        "ms": 11,
+        "calls": 2,
+        "total": 1485
+      },
+      {
+        "id": 5,
+        "round": 2,
+        "in": 76,
+        "out": 67,
+        "ms": 9,
+        "calls": 2,
+        "total": 682
+      },
+      {
+        "id": 6,
+        "round": 2,
+        "in": 80,
+        "out": 64,
+        "ms": 37,
+        "calls": 2,
+        "total": 683
+      },
+      {
+        "id": 7,
+        "round": 2,
+        "in": 76,
+        "out": 73,
+        "ms": 14,
+        "calls": 2,
+        "total": 688
+      },
+      {
+        "id": 8,
+        "round": 2,
+        "in": 96,
+        "out": 369,
+        "ms": 14,
+        "calls": 2,
+        "total": 1004
+      },
+      {
+        "id": 9,
+        "round": 2,
+        "in": 49,
+        "out": 210,
+        "ms": 23,
+        "calls": 1,
+        "total": 798
+      },
+      {
+        "id": 10,
+        "round": 2,
+        "in": 113,
+        "out": 96,
+        "ms": 170,
+        "calls": 3,
+        "total": 748
+      },
+      {
+        "id": 1,
+        "round": 3,
+        "in": 35,
+        "out": 46,
+        "ms": 11,
+        "calls": 1,
+        "total": 620
+      },
+      {
+        "id": 2,
+        "round": 3,
+        "in": 44,
+        "out": 77,
+        "ms": 94,
+        "calls": 1,
+        "total": 660
+      },
+      {
+        "id": 3,
+        "round": 3,
+        "in": 79,
+        "out": 471,
+        "ms": 14,
+        "calls": 2,
+        "total": 1089
+      },
+      {
+        "id": 4,
+        "round": 3,
+        "in": 79,
+        "out": 865,
+        "ms": 13,
+        "calls": 2,
+        "total": 1483
+      },
+      {
+        "id": 5,
+        "round": 3,
+        "in": 74,
+        "out": 67,
+        "ms": 11,
+        "calls": 2,
+        "total": 680
+      },
+      {
+        "id": 6,
+        "round": 3,
+        "in": 78,
+        "out": 64,
+        "ms": 40,
+        "calls": 2,
+        "total": 681
+      },
+      {
+        "id": 7,
+        "round": 3,
+        "in": 74,
+        "out": 73,
+        "ms": 12,
+        "calls": 2,
+        "total": 686
+      },
+      {
+        "id": 8,
+        "round": 3,
+        "in": 94,
+        "out": 369,
+        "ms": 14,
+        "calls": 2,
+        "total": 1002
+      },
+      {
+        "id": 9,
+        "round": 3,
+        "in": 46,
+        "out": 207,
+        "ms": 21,
+        "calls": 1,
+        "total": 792
+      },
+      {
+        "id": 10,
+        "round": 3,
+        "in": 111,
+        "out": 96,
+        "ms": 168,
+        "calls": 3,
+        "total": 746
+      }
+    ],
+    "median": 717.0,
+    "p95": 1485,
+    "median_ms": 14.5,
+    "calls": 54,
+    "in": 2178,
+    "out": 7017,
+    "total": 25365
+  },
+  "2.2.0": {
+    "profile": 532,
+    "tasks": [
+      {
+        "id": 1,
+        "round": 1,
+        "in": 35,
+        "out": 46,
+        "ms": 11,
+        "calls": 1,
+        "total": 613
+      },
+      {
+        "id": 2,
+        "round": 1,
+        "in": 44,
+        "out": 77,
+        "ms": 95,
+        "calls": 1,
+        "total": 653
+      },
+      {
+        "id": 3,
+        "round": 1,
+        "in": 39,
+        "out": 154,
+        "ms": 13,
+        "calls": 1,
+        "total": 725
+      },
+      {
+        "id": 4,
+        "round": 1,
+        "in": 73,
+        "out": 242,
+        "ms": 12,
+        "calls": 2,
+        "total": 847
+      },
+      {
+        "id": 5,
+        "round": 1,
+        "in": 74,
+        "out": 67,
+        "ms": 11,
+        "calls": 2,
+        "total": 673
+      },
+      {
+        "id": 6,
+        "round": 1,
+        "in": 78,
+        "out": 64,
+        "ms": 42,
+        "calls": 2,
+        "total": 674
+      },
+      {
+        "id": 7,
+        "round": 1,
+        "in": 74,
+        "out": 73,
+        "ms": 13,
+        "calls": 2,
+        "total": 679
+      },
+      {
+        "id": 8,
+        "round": 1,
+        "in": 94,
+        "out": 369,
+        "ms": 13,
+        "calls": 2,
+        "total": 995
+      },
+      {
+        "id": 9,
+        "round": 1,
+        "in": 46,
+        "out": 207,
+        "ms": 22,
+        "calls": 1,
+        "total": 785
+      },
+      {
+        "id": 10,
+        "round": 1,
+        "in": 111,
+        "out": 96,
+        "ms": 169,
+        "calls": 3,
+        "total": 739
+      },
+      {
+        "id": 1,
+        "round": 2,
+        "in": 35,
+        "out": 47,
+        "ms": 11,
+        "calls": 1,
+        "total": 614
+      },
+      {
+        "id": 2,
+        "round": 2,
+        "in": 45,
+        "out": 79,
+        "ms": 91,
+        "calls": 1,
+        "total": 656
+      },
+      {
+        "id": 3,
+        "round": 2,
+        "in": 40,
+        "out": 156,
+        "ms": 15,
+        "calls": 1,
+        "total": 728
+      },
+      {
+        "id": 4,
+        "round": 2,
+        "in": 74,
+        "out": 241,
+        "ms": 11,
+        "calls": 2,
+        "total": 847
+      },
+      {
+        "id": 5,
+        "round": 2,
+        "in": 76,
+        "out": 67,
+        "ms": 11,
+        "calls": 2,
+        "total": 675
+      },
+      {
+        "id": 6,
+        "round": 2,
+        "in": 80,
+        "out": 64,
+        "ms": 37,
+        "calls": 2,
+        "total": 676
+      },
+      {
+        "id": 7,
+        "round": 2,
+        "in": 76,
+        "out": 73,
+        "ms": 10,
+        "calls": 2,
+        "total": 681
+      },
+      {
+        "id": 8,
+        "round": 2,
+        "in": 96,
+        "out": 369,
+        "ms": 16,
+        "calls": 2,
+        "total": 997
+      },
+      {
+        "id": 9,
+        "round": 2,
+        "in": 49,
+        "out": 210,
+        "ms": 19,
+        "calls": 1,
+        "total": 791
+      },
+      {
+        "id": 10,
+        "round": 2,
+        "in": 113,
+        "out": 96,
+        "ms": 169,
+        "calls": 3,
+        "total": 741
+      },
+      {
+        "id": 1,
+        "round": 3,
+        "in": 35,
+        "out": 47,
+        "ms": 11,
+        "calls": 1,
+        "total": 614
+      },
+      {
+        "id": 2,
+        "round": 3,
+        "in": 45,
+        "out": 79,
+        "ms": 94,
+        "calls": 1,
+        "total": 656
+      },
+      {
+        "id": 3,
+        "round": 3,
+        "in": 40,
+        "out": 155,
+        "ms": 17,
+        "calls": 1,
+        "total": 727
+      },
+      {
+        "id": 4,
+        "round": 3,
+        "in": 74,
+        "out": 241,
+        "ms": 14,
+        "calls": 2,
+        "total": 847
+      },
+      {
+        "id": 5,
+        "round": 3,
+        "in": 76,
+        "out": 67,
+        "ms": 13,
+        "calls": 2,
+        "total": 675
+      },
+      {
+        "id": 6,
+        "round": 3,
+        "in": 80,
+        "out": 64,
+        "ms": 40,
+        "calls": 2,
+        "total": 676
+      },
+      {
+        "id": 7,
+        "round": 3,
+        "in": 76,
+        "out": 73,
+        "ms": 12,
+        "calls": 2,
+        "total": 681
+      },
+      {
+        "id": 8,
+        "round": 3,
+        "in": 96,
+        "out": 369,
+        "ms": 18,
+        "calls": 2,
+        "total": 997
+      },
+      {
+        "id": 9,
+        "round": 3,
+        "in": 49,
+        "out": 210,
+        "ms": 23,
+        "calls": 1,
+        "total": 791
+      },
+      {
+        "id": 10,
+        "round": 3,
+        "in": 113,
+        "out": 96,
+        "ms": 169,
+        "calls": 3,
+        "total": 741
+      }
+    ],
+    "median": 703.0,
+    "p95": 997,
+    "median_ms": 15.5,
+    "calls": 51,
+    "in": 2036,
+    "out": 4198,
+    "total": 22194
+  }
+}

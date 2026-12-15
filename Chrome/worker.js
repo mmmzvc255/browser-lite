@@ -1,4 +1,4 @@
-importScripts('tasks.js','tab-tools.js','data.js','downloads.js','updates.js','access.js','flows.js')
+importScripts('tasks.js','tab-tools.js','data.js','downloads.js','updates.js','access.js','flows.js','search.js')
 let enabled=false, generation='', port, retries=0
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -178,6 +178,10 @@ async function handleRequest(req){
   const allowed=await chrome.tabs.get(id);check();assertTab(allowed)
  }
  if(req.frameId!==undefined&&(!Number.isSafeInteger(req.frameId)||req.frameId<0))throw Error('Invalid frame ID')
+ if(lines.length===1&&lines[0].startsWith('search ')){
+  if(req.frameId!==undefined||req.protocol!==undefined||req.featureSession!==session)throw Error('Use search in the main document')
+  return searchTab(id,lines[0],limit,offset,check)
+ }
  if(req.protocol!==undefined)return startTask(req,id,lines,session,check)
  if(lines.length===1 && /^(?:frames$|extract )/.test(lines[0])){
   const tab=await chrome.tabs.get(id)
