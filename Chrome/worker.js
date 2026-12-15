@@ -1,4 +1,4 @@
-importScripts('tasks.js','tab-tools.js','data.js','downloads.js','updates.js','access.js','flows.js','search.js','delta.js','worksets.js','reports.js')
+importScripts('adapter.js','tasks.js','tab-tools.js','data.js','downloads.js','updates.js','access.js','flows.js','search.js','delta.js','worksets.js','reports.js')
 let enabled=false, generation='', port, retries=0
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -17,23 +17,24 @@ async function invoke(id,line,origin,limit,offset,session,check,pageURL,document
  const created=item=>{
    if(!item.incognito&&item.referrer===pageURL&&!item.byExtensionId)candidates.add(item.id)
  }
- if(listen)chrome.downloads.onCreated.addListener(created)
+ if(listen)webext.downloads.onCreated.addListener(created)
  try{
   const target=documentId?{tabId:id,documentIds:[documentId]}:{tabId:id}
-  const [r]=await chrome.scripting.executeScript({target,func:step,args:[line,origin,limit||0,offset,session,pageURL,grant?.until||0]})
+  const [r]=await webext.scripting.executeScript({target,func:step,args:[line,origin,limit||0,offset,session,pageURL,grant?.until||0,adapter.downloads]})
   check()
   const result=r?.result
   if(!result||result.error)return result
   result.documentId=r.documentId
   if(result.href)return {text:reference(result.href)}
   if(result.file){
+   if(!adapter.downloads)throw Error('Downloads unavailable')
    const url=new URL(result.file)
    if(!/^https?:$/.test(url.protocol)||url.username||url.password)throw Error('Unsupported download URL')
    if(['drive.google.com','docs.google.com'].includes(url.hostname)&&!/(?:\/export(?:\/|$)|^\/(?:uc|download)$)/.test(url.pathname))
     throw Error('Drive preview. Use ref and Google Drive fetch/export or its Download control.')
    const options={url:url.href,saveAs:false,conflictAction:'uniquify'}
    if(result.name&&/^[^\\/:*?"<>|\x00-\x1f]{1,160}$/.test(result.name)&&!/[ .]$/.test(result.name))options.filename=result.name
-   const job=await chrome.downloads.download(options)
+   const job=await webext.downloads.download(options)
    check()
    return {text:await track(job,check)}
   }
@@ -45,22 +46,19 @@ async function invoke(id,line,origin,limit,offset,session,check,pageURL,document
    return {text:await track([...candidates][0],check)}
   }
   return result
- }finally{if(listen)chrome.downloads.onCreated.removeListener(created)}
+ }finally{if(listen)webext.downloads.onCreated.removeListener(created)}
 }
 const sites=['http://*/*','https://*/*']
 const usable=t=>!!t&&!t.incognito&&/^https?:\/\//i.test(t.url)&&!/^https?:\/\/(chromewebstore\.google\.com\/|chrome\.google\.com\/webstore)/i.test(t.url)
 async function paint(){
  const state=!enabled?'OFF':port?'ON':'!'
  await Promise.all([
-  chrome.action.setBadgeText({text:state}),
-  chrome.action.setBadgeBackgroundColor({color:state==='ON'?'#08794e':'#9b3030'}),
-  chrome.action.setTitle({title:'Browser Lite '+state+' — '+(enabled?'остановить доступ ко всем вкладкам':'возобновить доступ к веб-вкладкам')})
+  webext.action.setBadgeText({text:state}),
+  webext.action.setBadgeBackgroundColor({color:state==='ON'?'#08794e':'#9b3030'}),
+  webext.action.setTitle({title:'Browser Lite '+state+' — '+(enabled?'остановить доступ ко всем вкладкам':'возобновить доступ к веб-вкладкам')})
  ])
 }
-async function setEnabled(on){
- enabled=false
- updater.accessChanged()
- jobs.clear()
+function resetSession(){
  frameIndex.clear()
  clearSnapshots()
  clearReports()
@@ -70,7 +68,13 @@ async function setEnabled(on){
  clearTimeout(creationTimer)
  recentTabs.clear()
  generation=crypto.randomUUID()
- await chrome.storage.local.set({enabled:on&&!expired()})
+}
+async function setEnabled(on){
+ enabled=false
+ updater.accessChanged()
+ jobs.clear()
+ resetSession()
+ await webext.storage.local.set({enabled:on&&!expired()})
  await persistJobs()
  enabled=on&&!expired()
  updater.accessChanged()
@@ -83,14 +87,19 @@ function transition(fn){
  queue=result.catch(()=>{enabled=false;return paint()})
  return result
 }
+function connectHost(chrome){
+ return chrome.runtime.connectNative('local.browser_lite')
+}
 function connect(){
  if(port)return
- const p=port=chrome.runtime.connectNative('local.browser_lite')
+ const p=port=connectHost(webext)
  paint()
  p.onDisconnect.addListener(()=>{
   if(p!==port)return
-  void chrome.runtime.lastError
+  void webext.runtime.lastError
   port=null
+  resetSession()
+  updater.accessChanged()
   paint()
   if(++retries<=4)setTimeout(connect,1000*retries)
  })
@@ -103,7 +112,8 @@ function connect(){
 }
 function boot(){
  return transition(async()=>{
-  enabled=(await chrome.storage.local.get({enabled:true})).enabled===true
+  enabled=(await webext.storage.local.get({enabled:true})).enabled===true
+  await adapter.identify()
   await restoreAccess()
   await loadJobs(enabled)
   await updater.boot()
@@ -112,9 +122,9 @@ function boot(){
   await paint()
  })
 }
-chrome.runtime.onStartup.addListener(()=>{if(!port)boot()})
-chrome.runtime.onInstalled.addListener(()=>{if(!port)boot()})
-chrome.action.onClicked.addListener(()=>transition(async()=>{
+webext.runtime.onStartup.addListener(()=>{if(!port)boot()})
+webext.runtime.onInstalled.addListener(()=>{if(!port)boot()})
+webext.action.onClicked.addListener(()=>transition(async()=>{
  if(!port){retries=0;connect()}
  await setEnabled(!enabled)
 }))
@@ -122,6 +132,8 @@ const initialized=boot()
 async function handle(req){
  await initialized
  const command=req.steps.trim()
+ if(req.routeSession!==undefined&&req.routeSession!==generation)throw Error('Session changed. Refresh view.')
+ adapter.require(command)
  const update=/^bg update(?: (status|check|now|on|off))?$/.exec(command)
  if(command==='bg scope')return JSON.stringify(inspectAccess())
  if(expired()&&enabled)await transition(()=>setEnabled(false))
@@ -157,7 +169,7 @@ async function handleRequest(req){
  if(!lines.length && /^bg (?:open|group apply|undo|return) /.test(head)) return startTask(req,null,[head],session,check)
  if(head==='bg panel-session'){
   if(caption!==undefined){
-   const tabs=await chrome.tabs.query({active:true,windowType:'normal',url:sites})
+   const tabs=await webext.tabs.query({active:true,windowType:'normal',url:sites})
    check()
    const clean=s=>s.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim()
    if(typeof caption!=='string')throw Error('Open panel on a regular web tab')
@@ -171,7 +183,7 @@ async function handleRequest(req){
   const q=head.slice(7).trim().toLowerCase()
   const rows=[]
   let skip=offset
-  const tabs=await chrome.tabs.query({url:sites})
+  const tabs=await webext.tabs.query({url:sites})
   check()
   for(const t of tabs){
    if(!usable(t)||!tabAllowed(t))continue
@@ -187,7 +199,7 @@ async function handleRequest(req){
  if(!/^bg \d+$/.test(head)||lines.length>15)throw Error('Use bg tabs or bg ID and up to 15 steps')
  const id=Number(head.slice(3))
  if(restricted()){
-  const allowed=await chrome.tabs.get(id);check();assertTab(allowed)
+  const allowed=await webext.tabs.get(id);check();assertTab(allowed)
  }
  if(req.frameId!==undefined&&(!Number.isSafeInteger(req.frameId)||req.frameId<0))throw Error('Invalid frame ID')
  if(lines.length===1&&lines[0].startsWith('search ')){
@@ -196,7 +208,7 @@ async function handleRequest(req){
  }
  if(req.protocol!==undefined)return startTask(req,id,lines,session,check)
  if(lines.length===1 && /^(?:frames$|delta(?: |$)|extract )/.test(lines[0])){
-  const tab=await chrome.tabs.get(id)
+  const tab=await webext.tabs.get(id)
   check()
   assertTab(tab)
   if(!usable(tab)||tab.discarded||tab.frozen||tab.status==='loading'||tab.pendingUrl)throw Error('Page unavailable')
@@ -214,7 +226,7 @@ async function handleRequest(req){
  if(!/^(read|view|quiet|ref|download)( |$)/.test(lines.at(-1)||''))lines.push('view')
  for(const [index,line] of lines.entries()){
   check()
-  const t=await chrome.tabs.get(id)
+  const t=await webext.tabs.get(id)
   check()
   assertTab(t)
   if(!usable(t)||t.discarded||t.status==='loading'||t.pendingUrl)throw Error('Page unavailable before step '+(index+1))
@@ -228,7 +240,7 @@ async function handleRequest(req){
   if(result.text!==undefined)return result.text
  }
 }
-function step(line,origin,limit,offset,session,pageURL,deadline){
+function step(line,origin,limit,offset,session,pageURL,deadline,downloads){
  if(deadline&&Date.now()>=deadline)return {error:'OFF'}
  if(location.origin!==origin||location.href!==pageURL||document.prerendering)return {error:'Site changed'}
  const [op,...rest]=line.split(' '),arg=rest.join(' '),q=arg.toLowerCase()
@@ -301,6 +313,7 @@ function step(line,origin,limit,offset,session,pageURL,deadline){
   const link=el.closest('a[href]')
   if(link){
    if(op==='download'||link.hasAttribute('download')){
+    if(!downloads)return {error:'Downloads unavailable'}
     if(deadline)return {error:'Downloads outside task scope'}
     if(link.protocol==='blob:'||link.protocol==='data:'){
      const a=document.createElement('a')

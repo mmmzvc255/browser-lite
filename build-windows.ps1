@@ -16,4 +16,14 @@ if (Test-Path -LiteralPath $panel) {
 $config = Get-Content -LiteralPath "$root\bridge\host.example.json" -Raw | ConvertFrom-Json
 $config.path = $bridge
 [IO.File]::WriteAllText("$root\bridge\host.json", ($config | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
-Write-Output 'Built local binaries and bridge/host.json. No host registration performed.'
+& node "$root\build-browsers.cjs"
+if ($LASTEXITCODE) { throw 'Browser builds failed' }
+$firefox = [ordered]@{
+    name = $config.name
+    path = $bridge
+    type = 'stdio'
+    description = $config.description
+    allowed_extensions = @('browser-lite@local.browser-lite')
+}
+[IO.File]::WriteAllText("$root\bridge\firefox.json", ($firefox | ConvertTo-Json -Depth 5), [Text.UTF8Encoding]::new($false))
+Write-Output 'Built local binaries, browser packages and host manifests. No host registration performed.'

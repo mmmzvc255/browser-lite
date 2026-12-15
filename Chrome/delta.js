@@ -62,7 +62,7 @@ async function readDelta(tab,scope,line,limit=4500,offset,check){
     throw Error('Use delta [@base] [filter], limit 1–4500')
   const [,base,filter='']=parsed
   const target=scope.documentId?{tabId:tab.id,documentIds:[scope.documentId]}:{tabId:tab.id}
-  const [frame]=await chrome.scripting.executeScript({target,func:captureLines,args:[scope.url,filter,offset,limit]})
+  const [frame]=await webext.scripting.executeScript({target,func:captureLines,args:[scope.url,filter,offset,limit]})
   check()
   if(!frame?.documentId||!frame.result||frame.result.error)throw Error('Page changed. Read again.')
   const {lines,clipped}=frame.result

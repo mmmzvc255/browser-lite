@@ -4,10 +4,10 @@
 const receipts = new Map()
 const validRequest = /^[a-zA-Z0-9_-]{1,64}$/
 function capabilities(){
-  return JSON.stringify({protocol:2,extension:chrome.runtime.getManifest().version,
+  return JSON.stringify({protocol:2,...adapter.identity(),extension:webext.runtime.getManifest().version,
     session:generation,status:enabled?'ON':'OFF',maxSteps:15,
-    bg:'batch retry report related return search scope flows flow status stop caps update tabs file files result find duplicates open group undo compare | view read ref click fill select check scroll download quiet wait expect mute pin activate search show delta reload back forward frames frame extract',
-    features:{worksets:1,batch:1,csv:1,related:1,returnTab:1,searchTabs:1,delta:1,columns:1,fields:1,search:1,activate:1,scopes:1,flows:1,data:1,localUpdate:1,compareTabs:10,rows:50,downloads:100,frames:40},
+    bg:adapter.commands('batch retry report related return search scope flows flow status stop caps update tabs file files result find duplicates open group undo compare | view read ref click fill select check scroll download quiet wait expect mute pin activate search show delta reload back forward frames frame extract'),
+    features:{connections:1,panel:adapter.panel,groups:Number(!!webext.tabs.group),focus:Number(!!webext.windows?.update),worksets:1,batch:1,csv:1,related:1,returnTab:1,searchTabs:1,delta:1,columns:1,fields:1,search:1,activate:Number(adapter.activate),scopes:1,flows:1,data:1,localUpdate:Number(adapter.localUpdate),compareTabs:10,rows:50,downloads:adapter.downloads?100:0,frames:40},
     automaticUpdates:updater.summary().automatic,
     conditions:['text','gone','enabled','navigation'],maxWaitMs:30000})
 }
@@ -98,7 +98,7 @@ async function executeTask(job,id,actions,condition,req,session,check){
   let documentId,href,origin
   async function tab(allowNavigation=false){
     check()
-    const t=await chrome.tabs.get(id)
+    const t=await webext.tabs.get(id)
     check()
     assertTab(t)
     if(!usable(t)||t.discarded||t.frozen) throw Error('Page unavailable')
@@ -125,7 +125,7 @@ async function executeTask(job,id,actions,condition,req,session,check){
     const t=await tab(navigation)
     if(!t) return false
     const target=documentId&&!navigation?{tabId:id,documentIds:[documentId]}:{tabId:id}
-    const [frame]=await chrome.scripting.executeScript({target,func:checkCondition,args:[condition.kind,condition.value,session,t.url]})
+    const [frame]=await webext.scripting.executeScript({target,func:checkCondition,args:[condition.kind,condition.value,session,t.url]})
     check()
     if(!frame?.documentId||!frame.result||frame.result.error) throw Error(frame?.result?.error||'Cannot inspect document')
     if(navigation) return frame.documentId!==documentId || t.url!==href

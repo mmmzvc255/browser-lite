@@ -5,14 +5,14 @@ const jobKey='browserLiteDownloads'
 let writes=Promise.resolve()
 function persistJobs(){
   const snapshot=[...jobs]
-  const write=writes.then(()=>chrome.storage.session.set({[jobKey]:snapshot}))
+  const write=writes.then(()=>webext.storage.session.set({[jobKey]:snapshot}))
   writes=write.catch(()=>{})
   return write
 }
 async function loadJobs(on){
   jobs.clear()
   if(!on) return persistJobs()
-  const records=(await chrome.storage.session.get(jobKey))?.[jobKey]
+  const records=(await webext.storage.session.get(jobKey))?.[jobKey]
   if(Array.isArray(records)){
     for(const [id,state] of records.slice(-100)){
       if(Number.isSafeInteger(id)&&id>=0&&['pending','saved','interrupted','missing','unknown'].includes(state))
@@ -25,16 +25,16 @@ function changed(id,state){
   jobs.set(id,state)
   void persistJobs().catch(()=>{})
 }
-chrome.downloads.onChanged.addListener(change=>{
+webext.downloads?.onChanged?.addListener(change=>{
   const state=change.state?.current
   if(change.exists?.current===false&&jobs.get(change.id)==='saved')changed(change.id,'missing')
   else if(state)changed(change.id,state==='interrupted'?'interrupted':state==='in_progress'?'pending':'unknown')
 })
-chrome.downloads.onErased.addListener(id=>changed(id,'unknown'))
+webext.downloads?.onErased?.addListener(id=>changed(id,'unknown'))
 async function inspectDownload(id,check){
   check()
   if(!jobs.has(id))throw Error('Unknown download')
-  const [item]=await chrome.downloads.search({id}).catch(()=>[])
+  const [item]=await webext.downloads.search({id}).catch(()=>[])
   check()
   let state='unknown'
   if(item&&!item.incognito && item.id===id){

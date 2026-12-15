@@ -32,15 +32,15 @@ function armDeadline(){
   if(grant&&!expired())expiryTimer=setTimeout(()=>{try{checkTime()}catch{}},Math.max(1,grant.until-Date.now()+1))
 }
 async function restoreAccess(){
-  const local=await chrome.storage.local.get({taskLocked:false})
+  const local=await webext.storage.local.get({taskLocked:false})
   grant=null
   if(local.taskLocked){
-    const value=(await chrome.storage.session.get('taskGrant')).taskGrant
+    const value=(await webext.storage.session.get('taskGrant')).taskGrant
     grant=value&&Array.isArray(value.tabs)&&Number.isFinite(value.until)&&['read','write'].includes(value.mode)?
       value:{mode:'read',tabs:[],until:0,popups:false}
     if(expired()){
       enabled=false
-      await chrome.storage.local.set({enabled:false})
+      await webext.storage.local.set({enabled:false})
     }
   }
   armDeadline()
@@ -69,7 +69,7 @@ async function configure(input){
     if(!['read','write'].includes(input.mode)||![5,15,30,60].includes(input.minutes)||
        !Array.isArray(input.tabs)||!input.tabs.length||input.tabs.length>50)throw Error('Выберите вкладки и срок')
     const tabs=await Promise.all(input.tabs.map(async entry=>{
-      const t=await chrome.tabs.get(entry.id)
+      const t=await webext.tabs.get(entry.id)
       if(!usable(t)||t.pendingUrl||new URL(t.url).origin!==entry.origin)throw Error('Вкладка изменилась. Обновите список.')
       return {id:t.id,origin:entry.origin}
     }))
@@ -82,10 +82,10 @@ async function configure(input){
     enabled=false
     clearSnapshots()
     generation=crypto.randomUUID()
-    await chrome.storage.local.set({taskLocked:true,enabled:false})
+    await webext.storage.local.set({taskLocked:true,enabled:false})
     grant=next
-    await chrome.storage.session.set({taskGrant:next})
-    if(!next)await chrome.storage.local.set({taskLocked:false})
+    await webext.storage.session.set({taskGrant:next})
+    if(!next)await webext.storage.local.set({taskLocked:false})
     armDeadline()
     await setEnabled(resume)
   })
@@ -136,10 +136,10 @@ async function audited(req){
 }
 async function panelState(includeTabs=false){
   try{checkTime()}catch{}
-  const state={access:inspectAccess(),journal:safeLog(),version:chrome.runtime.getManifest().version,
+  const state={...adapter.identity(),panel:adapter.panel,localUpdate:adapter.localUpdate,access:inspectAccess(),journal:safeLog(),version:webext.runtime.getManifest().version,
     automatic:updater.summary().automatic,flows:await flowList(),reports:reportList()}
   if(includeTabs){
-    const tabs=await chrome.tabs.query({url:sites,windowType:'normal'})
+    const tabs=await webext.tabs.query({url:sites,windowType:'normal'})
     state.tabs=tabs.filter(t=>usable(t)&&!t.pendingUrl).map(t=>({id:t.id,origin:new URL(t.url).origin,
       title:(t.title||'').slice(0,120),active:t.active,selected:!!grant&&!expired()&&tabAllowed(t)}))
   }
@@ -177,11 +177,11 @@ async function panelAction(input){
     default:throw Error('Unknown panel control')
   }
 }
-chrome.runtime.onMessage?.addListener((input,sender,reply)=>{
-  if(sender.id!==chrome.runtime.id||sender.url!==chrome.runtime.getURL('panel.html'))return
+webext.runtime.onMessage?.addListener((input,sender,reply)=>{
+  if(sender.id!==webext.runtime.id||sender.url!==webext.runtime.getURL('panel.html'))return
   panelAction(input).then(value=>reply({value}),error=>reply({error:error.message}))
   return true
 })
-chrome.commands?.onCommand.addListener((command,tab)=>{
-  if(command==='show-panel'&&tab?.windowId!==undefined)chrome.sidePanel.open({windowId:tab.windowId}).catch(()=>{})
+webext.commands?.onCommand.addListener((command,tab)=>{
+  if(command==='show-panel')adapter.openPanel(tab).catch(()=>{})
 })

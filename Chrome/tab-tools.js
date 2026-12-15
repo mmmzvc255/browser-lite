@@ -21,11 +21,11 @@ function take(key,type){
 }
 async function webTab(id,check){
   check()
-  const t=await chrome.tabs.get(id)
+  const t=await webext.tabs.get(id)
   check()
   assertTab(t)
   if(!usable(t)||t.pendingUrl) throw Error('Unavailable web tab')
-  const win=await chrome.windows.get(t.windowId)
+  const win=await webext.windows.get(t.windowId)
   check()
   if(win.incognito||win.type!=='normal') throw Error('Regular window required')
   return t
@@ -40,7 +40,7 @@ async function listTabs(line,limit,offset,check){
   const options={url:sites,windowType:'normal'}
   if(windows.length) options.windowId=Number(windows[0].slice(7))
   const q=words.join(' -- ').toLowerCase()
-  const tabs=(await chrome.tabs.query(options)).filter(t=>usable(t) && tabAllowed(t) &&
+  const tabs=(await webext.tabs.query(options)).filter(t=>usable(t) && tabAllowed(t) &&
     filters.every(f=>flagsOf(t).includes(f)) &&
     (new URL(t.url).host+' '+(t.title||'')).toLowerCase().includes(q))
   check()
@@ -72,7 +72,7 @@ async function navigate(id,op,check,dispatch){
   if(t.discarded||t.status!=='complete') throw Error('Tab unavailable')
   const method={reload:'reload',back:'goBack',forward:'goForward'}[op]
   dispatch()
-  await chrome.tabs[method](id)
+  await webext.tabs[method](id)
   check()
   return {id,action:op,state:'dispatched',next:'Refresh view after navigation'}
 }
@@ -84,7 +84,7 @@ async function toggle(id,field,value,check,dispatch,expected){
   const previous=state(t)
   if(previous===value) return {id,field,previous,value,changed:false}
   dispatch()
-  await chrome.tabs.update(id,{[field]:value})
+  await webext.tabs.update(id,{[field]:value})
   const after=await webTab(id,check)
   if(after.url!==t.url||after.windowId!==t.windowId||state(after)!==value) throw Error('Tab state changed')
   const undo=expected?undefined:remember({type:'undo',id,field,previous,expected:snapshot(after)})
@@ -112,7 +112,7 @@ function trackCreation(tab){
   recentTabs.set(tab.id,entry)
   expireCreations()
   // Chrome may attach openerTabId just after onCreated, before navigation commits.
-  if(entry.opener==null)chrome.tabs.get(tab.id).then(current=>{
+  if(entry.opener==null)webext.tabs.get(tab.id).then(current=>{
     if(recentTabs.get(tab.id)===entry)entry.opener=current.openerTabId
   }).catch(()=>{if(recentTabs.get(tab.id)===entry)recentTabs.delete(tab.id)})
 }
@@ -125,7 +125,7 @@ async function relatedTabs(line,check){
   const id=Number(parsed[1])
   if(restricted()&&!grant.tabs.some(t=>t.id===id))throw Error('Outside task scope')
   const source=await webTab(id,check)
-  const tabs=await chrome.tabs.query({windowType:'normal',url:sites})
+  const tabs=await webext.tabs.query({windowType:'normal',url:sites})
   check()
   const current=await webTab(source.id,check)
   if(current.url!==source.url)throw Error('Source changed. Check again.')
@@ -157,34 +157,34 @@ function tabLeft(id){
   recentTabs.delete(id)
   cancelReturns(plan=>plan.from===id||plan.to===id)
 }
-chrome.tabs.onCreated?.addListener(trackCreation)
-chrome.tabs.onRemoved?.addListener(tabLeft)
-chrome.tabs.onReplaced?.addListener((added,removed)=>tabLeft(removed))
-chrome.tabs.onDetached?.addListener(tabLeft)
-chrome.tabs.onUpdated?.addListener((id,changes)=>{
+webext.tabs.onCreated?.addListener(trackCreation)
+webext.tabs.onRemoved?.addListener(tabLeft)
+webext.tabs.onReplaced?.addListener((added,removed)=>tabLeft(removed))
+webext.tabs.onDetached?.addListener(tabLeft)
+webext.tabs.onUpdated?.addListener((id,changes)=>{
   if(changes.url!==undefined||changes.status==='loading'||changes.discarded)
     cancelReturns(plan=>plan.from===id||plan.to===id)
   if(changes.status==='loading'||changes.url!==undefined){
     for(const [child,entry] of recentTabs)if(entry.opener===id)recentTabs.delete(child)
   }
 })
-chrome.tabs.onActivated?.addListener(({windowId,tabId})=>{
+webext.tabs.onActivated?.addListener(({windowId,tabId})=>{
   cancelReturns(plan=>windowId===plan.toWindow?tabId!==plan.to:
     windowId===plan.fromWindow&&tabId!==plan.from)
 })
-chrome.windows?.onFocusChanged?.addListener(windowId=>{
-  cancelReturns(plan=>windowId!==plan.toWindow&&(!plan.switching||windowId!==chrome.windows.WINDOW_ID_NONE))
+webext.windows?.onFocusChanged?.addListener(windowId=>{
+  cancelReturns(plan=>windowId!==plan.toWindow&&(!plan.switching||windowId!==webext.windows.WINDOW_ID_NONE))
 })
 function readyForReturn(tab){
   return tab&&usable(tab)&&tabAllowed(tab)&&!tab.pendingUrl&&!tab.discarded&&!tab.frozen&&tab.status==='complete'
 }
 async function prepareReturn(target,focus,check){
   if(!readyForReturn(target))throw Error('Destination unavailable')
-  const windows=focus?(await chrome.windows.getAll()).filter(w=>w.focused):[await chrome.windows.get(target.windowId)]
+  const windows=focus?(await webext.windows.getAll()).filter(w=>w.focused):[await webext.windows.get(target.windowId)]
   const win=windows[0]
   check()
   if(windows.length!==1||win.type!=='normal'||win.incognito)throw Error('Previous window unavailable')
-  const [previous]=await chrome.tabs.query({windowId:win.id,active:true})
+  const [previous]=await webext.tabs.query({windowId:win.id,active:true})
   check()
   if(!readyForReturn(previous)||previous.windowId!==win.id)throw Error('Previous tab unavailable or outside scope')
   if(previous.id===target.id)return
@@ -197,7 +197,7 @@ async function returnTab(key,check,dispatch){
   plan.busy=true
   try{
     const [from,to,win]=await Promise.all([
-      webTab(plan.from,check),webTab(plan.to,check),chrome.windows.get(plan.toWindow)
+      webTab(plan.from,check),webTab(plan.to,check),webext.windows.get(plan.toWindow)
     ])
     check()
     const cross=plan.fromWindow!==plan.toWindow
@@ -205,11 +205,11 @@ async function returnTab(key,check,dispatch){
        from.windowId!==plan.fromWindow||to.windowId!==plan.toWindow||!to.active||
        plan.focus&&!win.focused||cross&&!from.active)throw Error('Tab or window changed. Return cancelled.')
     dispatch()
-    if(cross)await chrome.windows.update(plan.fromWindow,{focused:true})
-    else await chrome.tabs.update(plan.from,{active:true})
+    if(cross)await webext.windows.update(plan.fromWindow,{focused:true})
+    else await webext.tabs.update(plan.from,{active:true})
     check()
     const restored=await webTab(plan.from,check)
-    const previousWindow=await chrome.windows.get(plan.fromWindow)
+    const previousWindow=await webext.windows.get(plan.fromWindow)
     check()
     if(!restored.active||restored.windowId!==plan.fromWindow||restored.url!==from.url||
        plan.focus&&!previousWindow.focused)throw Error('Check active tab. Return not confirmed.')
@@ -232,21 +232,21 @@ async function activateTab(id,focus,check,dispatch,rememberTab=false){
   }
   if(!before.active){
     dispatch()
-    await chrome.tabs.update(id,{active:true})
+    await webext.tabs.update(id,{active:true})
     check()
   }
   let after=await verify()
-  let win=await chrome.windows.get(window)
+  let win=await webext.windows.get(window)
   check()
   const raise=focus&&!win.focused
   if(raise){
     await verify()
     if(key&&!plans.has(key))throw Error('Window changed. Check active window.')
     dispatch()
-    await chrome.windows.update(window,{focused:true})
+    await webext.windows.update(window,{focused:true})
     check()
     after=await verify()
-    win=await chrome.windows.get(window)
+    win=await webext.windows.get(window)
     check()
     if(!win.focused)throw Error('Focus not confirmed. Check active window.')
   }
@@ -264,15 +264,15 @@ async function manageTab(line,id,check,dispatch){
   if((match=/^bg open (\S+) window=(\d+)$/.exec(line))){
     const url=new URL(match[1]),windowId=Number(match[2])
     if(!usable({url:url.href})||url.username||url.password||url.href.length>4096) throw Error('Regular HTTP(S) URL required')
-    const win=await chrome.windows.get(windowId)
+    const win=await webext.windows.get(windowId)
     check()
     if(win.type!=='normal'||win.incognito) throw Error('Regular window required')
     dispatch()
-    const created=await chrome.tabs.create({windowId,active:false,url:url.href})
+    const created=await webext.tabs.create({windowId,active:false,url:url.href})
     check()
     const until=Date.now()+6000
     while(Date.now()<until){
-      const t=await chrome.tabs.get(created.id)
+      const t=await webext.tabs.get(created.id)
       check()
       if(t.status==='complete'&&!t.pendingUrl && t.url!=='about:blank'){
         if(!usable(t)||new URL(t.url).origin!==url.origin) throw Error('Tab '+created.id+' redirected. Check destination.')
@@ -289,7 +289,7 @@ async function manageTab(line,id,check,dispatch){
     check()
     if(current.some((t,i)=>snapshot(t)!==plan.states[i])) throw Error('Tab changed. Preview again.')
     dispatch()
-    const group=await chrome.tabs.group({tabIds:plan.ids})
+    const group=await webext.tabs.group({tabIds:plan.ids})
     check()
     const result=await Promise.all(plan.ids.map(i=>webTab(i,check)))
     if(result.some(t=>t.groupId!==group)) throw Error('Check group membership')

@@ -22,6 +22,7 @@ class Panel {
  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
  [DllImport("kernel32.dll")] static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe,out int pid);
  static JavaScriptSerializer json=new JavaScriptSerializer();
+ static string channel="BrowserLite_olalfhbh";
  static int hostPid,chromePid;
  static string session,documentId,caption;
  static IntPtr hwnd;
@@ -39,7 +40,7 @@ class Panel {
   return pid;
  }
  static void Check(){
-  using(var pipe=new NamedPipeClientStream(".","BrowserLite_olalfhbh",PipeDirection.InOut)){
+  using(var pipe=new NamedPipeClientStream(".",channel,PipeDirection.InOut)){
    pipe.Connect(900);
    int pid;
    if(!GetNamedPipeServerProcessId(pipe.SafePipeHandle,out pid)||hostPid!=0&&hostPid!=pid)throw new Exception("Bridge changed");
@@ -143,10 +144,15 @@ class Panel {
   }else throw new Exception("Unsupported panel action");
  }
  public class Request{
+  public string pipe{get;set;}
   public int wait{get;set;}public int limit{get;set;}public int offset{get;set;}
   public string[] lines{get;set;}public Dictionary<string,string> refs{get;set;}
  }
  static object Run(Request r){
+  if(r.pipe!=null){
+   if(!Regex.IsMatch(r.pipe,@"\ABrowserLite_olalfhbh_[0-9a-f]{32}\z"))throw new Exception("Invalid channel");
+   channel=r.pipe;
+  }
   Check();chromePid=Chrome(hostPid);
   var clock=Stopwatch.StartNew();
   while(!Find()){

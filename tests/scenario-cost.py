@@ -1,4 +1,4 @@
-"""Compare synthetic MCP requests and responses with a local 2.1.0 checkout."""
+"""Compare synthetic MCP requests and responses with a local 2.5.0 checkout."""
 import json, pathlib, statistics, subprocess, sys
 import tiktoken
 root = pathlib.Path(__file__).resolve().parents[1]
@@ -14,8 +14,8 @@ for path in [pathlib.Path(sys.argv[1]).resolve(),root]:
     tool = json.loads(response)['result']['tools'][0]
     static = count((plugin/'skills/browser-lite/SKILL.md').read_text(encoding='utf-8')) + count(json.dumps(tool,ensure_ascii=False,separators=(',',':')))
     versions[version] = {'profile':static,'tasks':[]}
-assert set(versions)=={'2.1.0','2.5.0'}
-process = subprocess.Popen(['node',root/'tests/scenarios.cjs',sys.argv[1]],stdout=subprocess.PIPE,encoding='utf-8')
+assert set(versions)=={'2.5.0','2.6.0'}
+process = subprocess.Popen(['node',root/'tests/scenarios.cjs',*sys.argv[1:]],stdout=subprocess.PIPE,encoding='utf-8')
 for line in process.stdout:
     sample = json.loads(line)
     entry = versions[sample['version']]

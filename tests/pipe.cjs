@@ -14,8 +14,11 @@ async function testPipe(dir,handle,source=base,observe=()=>{}){
   fs.cpSync(path.join(source,'browser-lite'),plugin,{recursive:true})
   const file=path.join(plugin,'background.cjs')
   const code=fs.readFileSync(file,'utf8')
-  const changed=code.replace(/net\.createConnection\('[^']*BrowserLite_olalfhbh'\)/,()=> 'net.createConnection('+JSON.stringify(address)+')')
-  if(code===changed)throw Error('Test pipe not selected')
+  const changed=code.replace('()=>discover()', '()=>["BrowserLite_olalfhbh"]').replace(/net\.createConnection\('[^']*BrowserLite_olalfhbh'\)/,()=> 'net.createConnection('+JSON.stringify(address)+')')
+  if(!changed.includes('net.createConnection('+JSON.stringify(address)+')')||
+      changed.includes('()=>discover()')||
+      (code.includes('router(createClient')&&!changed.includes('()=>["BrowserLite_olalfhbh"]')))
+    throw Error('Test pipe not selected')
   fs.writeFileSync(file,changed)
   const server=net.createServer(socket=>{
     let buf=Buffer.alloc(0)

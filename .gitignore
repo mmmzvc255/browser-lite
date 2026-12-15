@@ -8,3 +8,5 @@ node_modules/
 *.key
 *.log
 __pycache__/
+bridge/firefox.json
+/dist/

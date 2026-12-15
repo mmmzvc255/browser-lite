@@ -159,7 +159,7 @@ async function searchTab(id,line,limit,offset,check,dispatch,overview=false){
     spec.show=show[1]
     dispatch()
   }else Object.assign(spec,{query:search[2].trim(),context:Number(search[1]??1),limit:Math.min(limit||5,10),offset})
-  const [frame]=await chrome.scripting.executeScript({target:{tabId:id},func:searchDocument,args:[spec]})
+  const [frame]=await webext.scripting.executeScript({target:{tabId:id},func:searchDocument,args:[spec]})
   check()
   const r=frame?.result
   if(!r)throw Error('Document unavailable')

@@ -9,7 +9,7 @@ let chromium
 try { ({chromium}=require('playwright-core')) }
 catch { ({chromium}=createRequire(process.execPath)('playwright-core')) }
 
-const tool={name:'browser',description:'Chrome: bg tabs [filter], bg ID then v controls/r text/d repeat, search text, c ID, f ID text. bg help [topic].',
+const tool={name:'browser',description:'bg connections, bg [@ID] tabs [filter], bg ID then v controls/r text/d repeat, search text, c ID, f ID text. bg help [topic].',
  inputSchema:{type:'object',properties:{steps:{type:'string'},requestId:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,64}$'},offset:{type:'integer',minimum:0,description:'Skip rows or read characters'},limit:{type:'integer',minimum:1,description:'12 controls or 600 chars'}},required:['steps'],additionalProperties:false}}
 let browser,ctx,page,serial=0,tabId=0
 const tabs=new Map(), refs=new Map()

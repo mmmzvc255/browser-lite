@@ -14,7 +14,7 @@ function safe(fn){return async event=>{
   try{await fn(event)}catch(e){notice(e.message,true)}
 }}
 async function send(type,body={}){
-  const res=await chrome.runtime.sendMessage({type,...body})
+  const res=await (globalThis.browser||chrome).runtime.sendMessage({type,...body})
   if(!res||res.error)throw Error(res?.error||'Обновите панель')
   return res.value
 }
@@ -69,6 +69,7 @@ function journal(){
 function render(){
   const a=state.access
   $('version').textContent=state.version
+  $('profile').textContent=state.browser+' · Профиль '+state.profile+' · '+state.verification
   $('stop').disabled=!a.enabled
   $('status').classList.toggle('off',!a.enabled)
   $('current').textContent=!a.enabled?'Доступ выключен':a.mode==='read'?'Только чтение':a.mode==='write'?'Чтение и действия':'Обычный режим'
@@ -76,7 +77,7 @@ function render(){
     a.enabled?'Все доступные веб-вкладки':'Включение через значок в Chrome':
     'Вкладок: '+a.ids.length+' · до '+new Date(a.until).toLocaleTimeString('ru-RU')
   $('normal').hidden=a.mode==='normal'
-  $('auto').textContent=state.automatic?'Автообновление вкл.':'Автообновление выкл.'
+  $('auto').textContent=!state.localUpdate?'Обновления через браузер':state.automatic?'Автообновление вкл.':'Автообновление выкл.'
   if(!a.enabled){$('review').hidden=true;$('output').hidden=true;pending=null}
   if(section==='history')journal()
   if(section==='sets')renderReports()

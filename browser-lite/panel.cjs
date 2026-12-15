@@ -4,7 +4,7 @@ const {join}=require('node:path')
 const {createHash}=require('node:crypto')
 let serial=0,refs={},last='',shown=''
 function reset(){refs={};last='';shown=''}
-async function panel({steps,limit,offset=0}){
+async function panel({steps,limit,offset=0,pipe}){
  const [head,...lines]=steps.trim().split(/\r?\n/).filter(Boolean)
  if(!/^bg popup(?: (?:[0-9]|10))?$/.test(head)||lines.length>10)throw Error('Use bg popup [0-10 seconds] and up to 10 lines')
  const wait=Number(head.split(' ')[2]||0)
@@ -20,7 +20,7 @@ async function panel({steps,limit,offset=0}){
  const diff=/^diff( |$)/.test(cmds.at(-1))
  if(diff)cmds[cmds.length-1]=cmds.at(-1).replace(/^diff/,'read')
  const read=/^read( |$)/.test(cmds.at(-1))
- const request={wait,refs,lines:cmds,limit:Math.min(limit||(read?600:12),read?4500:35),offset:Math.min(offset,100000)}
+ const request={pipe,wait,refs,lines:cmds,limit:Math.min(limit||(read?600:12),read?4500:35),offset:Math.min(offset,100000)}
  const result=await new Promise((resolve,reject)=>{
   const child=execFile(join(__dirname,'Panel.exe'),[],{windowsHide:true,timeout:wait*1000+8500,maxBuffer:120000},(err,out)=>{
    if(err)return reject(Error('Panel unavailable. Check before retry.'))

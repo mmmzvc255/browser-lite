@@ -33,13 +33,17 @@ class Bridge {
    catch{Environment.Exit(0);}
  }
  static void Main(string[] args){
-   if(args.Length<1||args[0]!="chrome-extension://olalfhbhlbpenegikcdpdhgfmeicodid/")return;
+   bool chromium=args.Length>0&&args[0]=="chrome-extension://olalfhbhlbpenegikcdpdhgfmeicodid/";
+   bool firefox=args.Length==2&&args[1]=="browser-lite@local.browser-lite"&&
+     Path.IsPathRooted(args[0])&&Path.GetFileName(args[0])=="firefox.json";
+   if(!chromium&&!firefox)return;
+   string channel="BrowserLite_olalfhbh_"+Guid.NewGuid().ToString("N");
    var acl=new PipeSecurity();
    acl.SetAccessRuleProtection(true,false);
    acl.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User,PipeAccessRights.FullControl,AccessControlType.Allow));
    new Thread(Receive){IsBackground=true}.Start();
    try{
-    using(var pipe=new NamedPipeServerStream("BrowserLite_olalfhbh",PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.None,65536,65536,acl)){
+    using(var pipe=new NamedPipeServerStream(channel,PipeDirection.InOut,1,PipeTransmissionMode.Byte,PipeOptions.None,65536,65536,acl)){
      for(;;){
       pipe.WaitForConnection();
       using(var timer=new Timer(x=>Environment.Exit(2),null,15000,Timeout.Infinite)){

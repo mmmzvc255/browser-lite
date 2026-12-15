@@ -17,7 +17,7 @@ function allowWorksets(session){
   if(restricted())throw Error('Для наборов нужен обычный режим')
 }
 async function listWorksets(){
-  const {worksets}=await chrome.storage.local.get({worksets:[]})
+  const {worksets}=await webext.storage.local.get({worksets:[]})
   return worksets
 }
 async function previewSet({tabs}){
@@ -51,24 +51,24 @@ async function applyWorkset(input,session){
     const plan=take(input.token,'workset')
     if(plan.session!==session)throw Error('Повторите просмотр')
     sets.push({id:crypto.randomUUID(),name,urls:plan.urls})
-    await chrome.storage.local.set({worksets:sets})
+    await webext.storage.local.set({worksets:sets})
     return sets
   }
   const set=sets.find(item=>item.id===input.id)
   if(!set)throw Error('Обновите список наборов')
   if(input.type==='deleteSet'){
     const worksets=sets.filter(item=>item.id!==input.id)
-    await chrome.storage.local.set({worksets})
+    await webext.storage.local.set({worksets})
     return worksets
   }
-  const window=await chrome.windows.getLastFocused({windowTypes:['normal']})
+  const window=await webext.windows.getLastFocused({windowTypes:['normal']})
   check()
   if(window.incognito||window.type!=='normal')throw Error('Выберите обычное окно Chrome')
   const result={opened:0,existing:0,skipped:0}
   for(const url of set.urls){
     check()
     if(publicPage(url)!==url){result.skipped++;continue}
-    const tabs=await chrome.tabs.query({windowType:'normal'})
+    const tabs=await webext.tabs.query({windowType:'normal'})
     check()
     const addresses=tabs.filter(t=>!t.incognito).flatMap(t=>[t.url,t.pendingUrl]).filter(Boolean)
     if(addresses.includes(url)){result.existing++;continue}
@@ -77,7 +77,7 @@ async function applyWorkset(input,session){
       continue
     }
     try{
-      await chrome.tabs.create({windowId:window.id,active:false,url})
+      await webext.tabs.create({windowId:window.id,active:false,url})
       result.opened++
     }catch{result.skipped++}
     check()

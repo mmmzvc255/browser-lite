@@ -24,7 +24,7 @@ function recipe(name,raw){
   return {name,steps}
 }
 async function flowList(){
-  const raw=(await chrome.storage.local.get({recipes:[]})).recipes||[]
+  const raw=(await webext.storage.local.get({recipes:[]})).recipes||[]
   return raw.slice(0,20).map(item=>recipe(item.name,item.steps))
 }
 async function saveFlow(input){
@@ -34,12 +34,12 @@ async function saveFlow(input){
   if(i>=0)list[i]=plan
   else if(list.length<20)list.push(plan)
   else throw Error('Сохранено уже 20 сценариев')
-  await chrome.storage.local.set({recipes:list})
+  await webext.storage.local.set({recipes:list})
   return list
 }
 async function deleteFlow(name){
   const recipes=(await flowList()).filter(f=>f.name!==name)
-  await chrome.storage.local.set({recipes})
+  await webext.storage.local.set({recipes})
   return recipes
 }
 function findFlowControl(label,href,action,deadline){
@@ -79,7 +79,7 @@ async function runRecipe(id,name,req,check,session,ui=false,progress=[],binding=
   if(tab.discarded||tab.frozen||tab.status!=='complete')throw Error('Page unavailable')
   const href=tab.url,origin=new URL(href).origin
   if(binding&&binding.href!==href)throw Error('Page changed')
-  const [doc]=await chrome.scripting.executeScript({target:{tabId:id},func:inspectFrame})
+  const [doc]=await webext.scripting.executeScript({target:{tabId:id},func:inspectFrame})
   verify()
   if(!doc?.documentId||doc.result?.url!==href)throw Error('Page changed')
   if(binding?.documentId&&binding.documentId!==doc.documentId)throw Error('Document changed')
@@ -105,11 +105,11 @@ async function runRecipe(id,name,req,check,session,ui=false,progress=[],binding=
         }
         let status
         if(op==='wait'){
-          const [frame]=await chrome.scripting.executeScript({target,func:checkCondition,args:['text',arg,session,href]})
+          const [frame]=await webext.scripting.executeScript({target,func:checkCondition,args:['text',arg,session,href]})
           if(frame?.result?.error)throw Error('Page changed')
           status=frame?.result?.match?'matched':'missing'
         }else{
-          const [frame]=await chrome.scripting.executeScript({target,func:findFlowControl,args:[arg,href,false,0]})
+          const [frame]=await webext.scripting.executeScript({target,func:findFlowControl,args:[arg,href,false,0]})
           status=frame?.result
         }
         verify()
@@ -162,7 +162,7 @@ async function confirmFlow({token}){
   check()
   const entry=logStart('click',p.id)
   try{
-    const [result]=await chrome.scripting.executeScript({target:{tabId:p.id,documentIds:[p.documentId]},
+    const [result]=await webext.scripting.executeScript({target:{tabId:p.id,documentIds:[p.documentId]},
       func:findFlowControl,args:[p.label,p.href,true,Math.min(p.until,grant?.until||Infinity)]})
     if(result?.result!=='dispatched')throw Error(result?.result||'Document changed')
     logEnd(entry,'dispatched')

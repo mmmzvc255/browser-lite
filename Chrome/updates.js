@@ -4,7 +4,7 @@ const updater=(()=>{
   const period=60000, quietTime=15000
   let automatic=false,timer,scheduled,active=0,lastActivity=0,revision=0
   let lastCheck=null,attempted='',chain=Promise.resolve()
-  const current=()=>chrome.runtime.getManifest().version
+  const current=()=>webext.runtime.getManifest().version
   function versionParts(value){
     if(typeof value!=='string'||!/^(0|[1-9]\d{0,4})(\.(0|[1-9]\d{0,4})){0,3}$/.test(value))throw Error('invalid-version')
     const parts=value.split('.').map(Number)
@@ -28,7 +28,7 @@ const updater=(()=>{
   }
   async function localFile(name){
     if(!/^(?:manifest\.json|release\.json|[A-Za-z0-9_-]+\.(?:js|html|css))$/.test(name))throw Error('unexpected-file')
-    const response=await fetch(chrome.runtime.getURL(name),{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(2500)})
+    const response=await fetch(webext.runtime.getURL(name),{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(2500)})
     if(!response.ok)throw Error('missing-file')
     return response.arrayBuffer()
   }
@@ -44,7 +44,7 @@ const updater=(()=>{
     const order=compare(target,current())
     if(order===0)return {state:'current',target}
     if(order<0)return {state:'blocked',target,reason:'downgrade'}
-    if(policy(manifest)!==policy(chrome.runtime.getManifest()))
+    if(policy(manifest)!==policy(webext.runtime.getManifest()))
       return {state:'blocked',target,reason:'manifest-review-required'}
     const release=parse(await localFile('release.json'))
     const files=release.files
@@ -72,7 +72,7 @@ const updater=(()=>{
     if(reason)return reason
     for(const [id,state] of jobs){
       if(state!=='pending')continue
-      const [item]=await chrome.downloads.search({id})
+      const [item]=await webext.downloads.search({id})
       if(item?.state==='in_progress')return 'active-download'
     }
     return busy(auto)
@@ -105,8 +105,8 @@ const updater=(()=>{
     }
   }
   async function boot(){
-    const preferences=await chrome.storage.local.get({autoUpdate:false,updateAttempt:''})
-    automatic=preferences.autoUpdate===true
+    const preferences=await webext.storage.local.get({autoUpdate:false,updateAttempt:''})
+    automatic=adapter.localUpdate&&preferences.autoUpdate===true
     attempted=preferences.updateAttempt||''
     arm()
   }
@@ -126,14 +126,14 @@ const updater=(()=>{
       const reason=await checkBusy(auto)
       if(!valid())return
       if(reason)return note({state:'deferred',target,reason})
-      await chrome.storage.local.set({updateAttempt:target})
+      await webext.storage.local.set({updateAttempt:target})
       if(!valid()||busy(auto)){
-        await chrome.storage.local.set({updateAttempt:''})
+        await webext.storage.local.set({updateAttempt:''})
         if(valid())note({state:'deferred',target,reason:'active-request'})
         return
       }
       attempted=target
-      chrome.runtime.reload()
+      webext.runtime.reload()
     }catch{if(valid())note({state:'blocked',target,reason:'reload-failed'})}
   }
   async function scan(install,auto){
@@ -162,12 +162,12 @@ const updater=(()=>{
       cancel()
       automatic=false
       arm()
-      await chrome.storage.local.set({autoUpdate:false})
+      await webext.storage.local.set({autoUpdate:false})
       return summary()
     }
     if(!enabled)throw Error('OFF')
     if(mode==='on'){
-      await chrome.storage.local.set({autoUpdate:true})
+      await webext.storage.local.set({autoUpdate:true})
       automatic=true
       arm()
     }

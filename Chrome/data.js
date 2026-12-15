@@ -6,7 +6,7 @@ function inspectFrame(){
 }
 const frameIndex=new Map()
 async function framesOf(tab,check){
-  const found=await chrome.scripting.executeScript({target:{tabId:tab.id,allFrames:true},func:inspectFrame})
+  const found=await webext.scripting.executeScript({target:{tabId:tab.id,allFrames:true},func:inspectFrame})
   check()
   const main=found.find(r=>r.frameId===0)
   if(main?.result?.url!==tab.url) throw Error('Page changed. Refresh frames.')
@@ -35,7 +35,7 @@ async function resolveFrame(tab,frameId,check){
   if(frameId===undefined)return {url:tab.url}
   const doc=frameIndex.get(tab.id)?.get(frameId)
   if(!doc) throw Error('Run frames first. Frame unavailable or not listed.')
-  const [frame]=await chrome.scripting.executeScript({target:{tabId:tab.id,frameIds:[frameId]},func:inspectFrame})
+  const [frame]=await webext.scripting.executeScript({target:{tabId:tab.id,frameIds:[frameId]},func:inspectFrame})
     .catch(()=>[])
   check()
   if(frame?.documentId!==doc || !usable(frame.result)) throw Error('Frame changed. Refresh frames and view.')
@@ -230,7 +230,7 @@ async function extract(tab,scope,line,limit,offset,check){
   const kind=labels?'fields':label?'match':parsed[1]==='links'?'links':'table'
   const spec={kind,labels,label,columns,index:Number(parsed?.[2]||1),offset,limit:count}
   const target=scope.documentId?{tabId:tab.id,documentIds:[scope.documentId]}:{tabId:tab.id}
-  const [frame]=await chrome.scripting.executeScript({target,func:extractPage,args:[spec,scope.url]})
+  const [frame]=await webext.scripting.executeScript({target,func:extractPage,args:[spec,scope.url]})
   check()
   const data=frame?.result
   if(!data||data.error)throw Error(data?.error||'Cannot read document')

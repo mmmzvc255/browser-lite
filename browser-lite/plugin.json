@@ -1,13 +1,13 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "browser-lite",
-  "version": "2.5.0",
-  "description": "Управление вкладками и панелями Chrome в Windows. Извлечение таблиц и ссылок, сравнение страниц, формы во фреймах, проверка действий и отслеживание загрузок.",
+  "version": "2.6.0",
+  "description": "Управление вкладками в выбранном профиле браузера в Windows. Извлечение таблиц и ссылок, сравнение страниц, формы во фреймах, проверка действий и отслеживание загрузок.",
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "Browser Lite",
-        "shortDescription": "Вкладки и панели Chrome",
+        "shortDescription": "Вкладки и профили браузеров",
         "category": "Productivity",
         "logo": "./assets/icon.svg",
         "composerIcon": "./assets/icon.svg"

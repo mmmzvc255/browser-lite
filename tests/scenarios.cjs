@@ -19,8 +19,8 @@ const pages={
 }
 async function batch(source,root,round){
   const version=JSON.parse(fs.readFileSync(path.join(source,'browser-lite/plugin.json'))).version
-  assert.ok(['2.1.0','2.5.0'].includes(version))
-  const modern=version==='2.5.0'
+  assert.ok(['2.5.0','2.6.0'].includes(version))
+  const edge=process.argv[3]==='Edge'
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bl-cost-')),ext=path.join(dir,'Chrome')
   fs.cpSync(path.join(source,'Chrome'),ext,{recursive:true})
   const file=path.join(ext,'worker.js')
@@ -28,7 +28,8 @@ async function batch(source,root,round){
   const stub=src.replace("chrome.runtime.connectNative('local.browser_lite')","({onMessage:{addListener(){}},onDisconnect:{addListener(){}}})")
   assert.notEqual(stub,src)
   fs.writeFileSync(file,stub)
-  const ctx=await chromium.launchPersistentContext(path.join(dir,'profile'),{headless:true,channel:'chromium',args:['--disable-extensions-except='+ext,'--load-extension='+ext]})
+  const ctx=await chromium.launchPersistentContext(path.join(dir,'profile'),{executablePath:edge?path.join(process.env['ProgramFiles(x86)'],'Microsoft/Edge/Application/msedge.exe'):undefined,
+    headless:true,channel:'chromium',args:['--disable-extensions-except='+ext,'--load-extension='+ext]})
   let pipe,record
   try{
     const worker=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker',{timeout:10000})
@@ -60,19 +61,12 @@ async function batch(source,root,round){
       assert.equal(await cart.evaluate(()=>document.hasFocus()),true)
     })
     async function excerpts(k,q,n){
-      if(modern){
-        const result=JSON.parse(await read(k,'search '+q))
-        assert.equal(result.source,root+k)
-        assert.equal(result.total,n)
-        assert.equal(result.nextOffset,null)
-        assert.ok(!result.partial&&result.results.every(r=>!r.clipped))
-        return result.results.map(x=>(x.section||'')+'\n'+x.text).join('\n')
-      }
-      const text=await read(k,'r',{limit:4500})
-      assert.ok(!text.endsWith('…'))
-      assert.equal(await read(k,'ref'),root+k)
-      assert.equal(text.split(q).length-1,n)
-      return text
+      const result=JSON.parse(await read(k,'search '+q))
+      assert.equal(result.source,root+k)
+      assert.equal(result.total,n)
+      assert.equal(result.nextOffset,null)
+      assert.ok(!result.partial&&result.results.every(r=>!r.clipped))
+      return result.results.map(x=>(x.section||'')+'\n'+x.text).join('\n')
     }
     await task(3,async()=>{
       const text=await excerpts('/choice','Тариф',2)
@@ -81,7 +75,7 @@ async function batch(source,root,round){
       assert.equal(await cart.evaluate(()=>document.hasFocus()),true)
     })
     await task(4,async()=>{
-      if(modern)assert.match(await run('bg help search'),/context/)
+      assert.match(await run('bg help search'),/context/)
       assert.match(await excerpts('/policy','Возврат',1),/Сохраните чек.\s+Возврат в течение 14 дней.\s+Исключение — товары на заказ\./)
     })
     await task(5,async()=>{
@@ -142,4 +136,5 @@ async function main(){
     for(let i=1;i<=3;i++)for(const source of i===2?[base,old]:[old,base])await batch(source,root,i)
   }finally{server.close()}
 }
-main().catch(e=>{console.error(e);process.exitCode=1})
+module.exports={pages}
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1})
