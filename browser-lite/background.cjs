@@ -183,6 +183,29 @@ function display(head,cmd,diff,limit,offset,value){
   }
   return value
 }
+async function batchReport(head,guard){
+  const info=await caps()
+  guard()
+  requireCurrent(info)
+  if(info.features?.batch!==1)throw Error('Requires Browser Lite 2.5')
+  const request=async steps=>{
+    guard()
+    const result=await send({steps,featureSession:info.session})
+    guard()
+    return result
+  }
+  let raw=await request(head)
+  if(head.startsWith('bg report '))return text(raw)
+  // Poll between short bridge calls so stop can interrupt a running batch.
+  const deadline=Date.now()+18000
+  while(Date.now()<deadline){
+    const result=JSON.parse(raw)
+    if(result.state!=='pending')break
+    await delay(120)
+    raw=await request('bg report '+result.token)
+  }
+  return text(raw)
+}
 async function background({steps,limit,offset=0,requestId}){
   const [head,...lines] = steps.trim().split(/\r?\n/).filter(Boolean)
   const tab = /^bg \d+$/.test(head)
@@ -209,6 +232,7 @@ async function background({steps,limit,offset=0,requestId}){
   if(head==='bg flows'||head==='bg scope')return text(await send({steps:head}))
   if(head==='bg caps') return diagnostics(await caps())
   if(/^bg update\b/.test(head))return updateExtension(head,guard)
+  if(/^bg (batch|retry|report)\b/.test(head))return batchReport(head,guard)
   if(/^bg search\b/.test(head))return searchTabs(head,guard)
   if(/^bg related\b/.test(head)){
     const info=await caps()

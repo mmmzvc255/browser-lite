@@ -6,7 +6,7 @@
 <header><div class="brand"><svg viewBox="0 0 42 42" width="32" height="32" aria-hidden="true"><rect width="42" height="42" rx="10" fill="#143851"/><path d="M17 31H7V9H35V21M7 16H35" stroke="white" fill="none" stroke-width="2.4"/><path d="M19 19L37 26L30 28L35 35L31 38L26 30L22 35Z" fill="#55efcb"/></svg><strong>Browser Lite</strong><small id="version"></small></div><button id="stop">■ Стоп</button></header>
 <main>
 <section id="status"><span id="light"></span><div><strong id="current">Подключение…</strong><div id="detail"></div></div></section>
-<nav><button data-show="scope" class="selected">Доступ</button><button data-show="history">Журнал</button><button data-show="flows">Сценарии</button></nav>
+<nav><button data-show="scope" class="selected">Доступ</button><button data-show="history">Журнал</button><button data-show="flows">Сценарии</button><button data-show="sets">Наборы</button></nav>
 <div id="message" role="status" hidden></div>
 <section id="scope">
 <h2>Доступ на одну задачу</h2>
@@ -41,5 +41,32 @@
 <button class="primary" id="save">Сохранить</button>
 </details>
 </section>
+<section id="sets" hidden>
+<h2>Рабочие наборы</h2>
+<p>Откройте недостающие страницы или соберите сводку по выбранным вкладкам.</p>
+<div id="savedSets"></div>
+<div class="row"><b id="pickCount">Вкладки</b><button id="refreshSets" class="link">Обновить</button></div>
+<div id="setTabs"></div>
+<details id="setEditor">
+<summary>Сохранить набор</summary>
+<label>Название<input id="setName" maxlength="48" placeholder="Утро"></label>
+<p>Проверьте каждый адрес. Выбирайте только общедоступные страницы без личных данных. Адреса с параметрами и фрагментами будут пропущены.</p>
+<button id="previewSet">Проверить адреса</button>
+<div id="setReview" hidden><div id="setURLs"></div>
+<button class="primary" id="saveSet">Сохранить на устройстве</button></div>
+</details>
+<h2>Сводка по вкладкам</h2>
+<p>Выберите до 10 вкладок и сценарий чтения. Результаты доступны две минуты.</p>
+<select id="batchFlow" aria-label="Сценарий чтения"></select>
+<button class="primary" id="runBatch">Собрать сводку</button>
+<div id="reports" aria-live="polite"></div>
+<section id="csv" hidden>
+<div class="row"><h2>Экспорт CSV</h2><button class="link" id="closeCSV">Закрыть</button></div>
+<div id="reportInfo"></div>
+<div id="columns"></div>
+<div id="sample"></div>
+<button class="primary" id="downloadCSV">Сохранить CSV</button>
+</section>
+</section>
 <footer>Alt + Shift + L <span id="auto"></span></footer>
-</main><script src="panel.js"></script></body></html>
+</main><script src="panel.js"></script><script src="work-panel.js"></script></body></html>

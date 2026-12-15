@@ -115,7 +115,7 @@ function logEnd(entry,state,reason,undo){
 function safeLog(){
   return logRows.map(({undo,...item})=>({...item,undo:enabled&&!expired()&&plans.get(undo)?.until>Date.now()?undo:undefined}))
 }
-const knownActions=new Set('stop tabs related return find duplicates files file frames extract view read ref check click fill select scroll download wait expect mute pin activate delta search show open group undo back forward reload flow flows'.split(' '))
+const knownActions=new Set('batch retry report stop tabs related return find duplicates files file frames extract view read ref check click fill select scroll download wait expect mute pin activate delta search show open group undo back forward reload flow flows'.split(' '))
 async function audited(req){
   const [head,...lines]=req.steps.trim().split(/\r?\n/).filter(Boolean)
   const id=/^bg \d+$/.test(head)?Number(head.slice(3)):null
@@ -137,7 +137,7 @@ async function audited(req){
 async function panelState(includeTabs=false){
   try{checkTime()}catch{}
   const state={access:inspectAccess(),journal:safeLog(),version:chrome.runtime.getManifest().version,
-    automatic:updater.summary().automatic,flows:await flowList()}
+    automatic:updater.summary().automatic,flows:await flowList(),reports:reportList()}
   if(includeTabs){
     const tabs=await chrome.tabs.query({url:sites,windowType:'normal'})
     state.tabs=tabs.filter(t=>usable(t)&&!t.pendingUrl).map(t=>({id:t.id,origin:new URL(t.url).origin,
@@ -164,6 +164,12 @@ async function panelAction(input){
         return result
       }catch(e){logEnd(entry,entry.state==='dispatched'?'unknown':'rejected',e.message);throw e}
     }
+    case 'worksets':return listWorksets()
+    case 'previewSet':return previewSet(input)
+    case 'saveSet':case 'deleteSet':case 'openSet':return changeWorkset(input)
+    case 'batch':return startReport(input,generation)
+    case 'previewReport':return reportPreview(input.token)
+    case 'exportCSV':return updater.activity(()=>exportReport(input))
     case 'saveFlow':return saveFlow(input)
     case 'deleteFlow':return deleteFlow(input.name)
     case 'runFlow':return panelFlow(input)

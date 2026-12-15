@@ -67,20 +67,23 @@ function findFlowControl(label,href,action,deadline){
   }
   return 'matched'
 }
-async function runRecipe(id,name,req,check,session,ui=false,progress=[]){
-  const plan=(await flowList()).find(f=>f.name===name)
+async function runRecipe(id,name,req,check,session,ui=false,progress=[],binding=null){
+  const plan=binding?.plan??(await flowList()).find(f=>f.name===name)
   if(!plan)throw Error('Unknown scenario')
   const confirm=plan.steps.at(-1).startsWith('confirm ')
   if(confirm&&!ui)throw Error('This scenario requires confirmation in the side panel')
   if(confirm&&grant?.mode==='read')throw Error('Read-only task')
-  const until=Date.now()+15000
+  const until=binding?.until??Date.now()+15000
   const verify=()=>{check();if(Date.now()>=until)throw Error('Timeout')}
   const tab=await webTab(id,verify)
-  if(tab.discarded||tab.status!=='complete')throw Error('Page unavailable')
+  if(tab.discarded||tab.frozen||tab.status!=='complete')throw Error('Page unavailable')
   const href=tab.url,origin=new URL(href).origin
+  if(binding&&binding.href!==href)throw Error('Page changed')
   const [doc]=await chrome.scripting.executeScript({target:{tabId:id},func:inspectFrame})
   verify()
   if(!doc?.documentId||doc.result?.url!==href)throw Error('Page changed')
+  if(binding?.documentId&&binding.documentId!==doc.documentId)throw Error('Document changed')
+  if(binding)binding.documentId=doc.documentId
   const documentId=doc.documentId,target={tabId:id,documentIds:[documentId]}
   for(const [i,line] of plan.steps.entries()){
     const item={step:i+1,state:'pending'}
@@ -120,7 +123,7 @@ async function runRecipe(id,name,req,check,session,ui=false,progress=[]){
         }
         if(status!=='missing')throw Error(status||'Document changed')
         if(Date.now()>=expires)throw Error('Timeout')
-        await sleep(175)
+        await sleep(Math.min(175,expires-Date.now()))
       }
     }catch(error){
       item.state='rejected'

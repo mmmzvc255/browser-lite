@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id)
 const node=(tag,text,cls)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el}
 let mode='read',section='scope',state={},tabs=[],chosen=new Set(),pending=null,logSignature=''
-const actions={related:'Связанные вкладки',return:'Возврат к вкладке',tabs:'Вкладки',find:'Поиск',duplicates:'Дубли',frames:'Фреймы',file:'Проверка загрузки',files:'Загрузки',flow:'Сценарий',flows:'Список сценариев',check:'Флажок',open:'Открытие',search:'Поиск текста',show:'Подсветка',activate:'Выбор вкладки',mute:'Звук',pin:'Закрепление',stop:'Остановка',read:'Чтение',view:'Элементы',click:'Нажатие',fill:'Ввод',extract:'Извлечение',ref:'Ссылка',scroll:'Прокрутка',select:'Выбор',undo:'Отмена',wait:'Ожидание',expect:'Проверка',reload:'Перезагрузка',back:'Назад',forward:'Вперёд',download:'Скачивание',group:'Группа'}
+const actions={batch:'Сводка',retry:'Повтор чтения',report:'Результаты',related:'Связанные вкладки',return:'Возврат к вкладке',tabs:'Вкладки',find:'Поиск',duplicates:'Дубли',frames:'Фреймы',file:'Проверка загрузки',files:'Загрузки',flow:'Сценарий',flows:'Список сценариев',check:'Флажок',open:'Открытие',search:'Поиск текста',show:'Подсветка',activate:'Выбор вкладки',mute:'Звук',pin:'Закрепление',stop:'Остановка',read:'Чтение',view:'Элементы',click:'Нажатие',fill:'Ввод',extract:'Извлечение',ref:'Ссылка',scroll:'Прокрутка',select:'Выбор',undo:'Отмена',wait:'Ожидание',expect:'Проверка',reload:'Перезагрузка',back:'Назад',forward:'Вперёд',download:'Скачивание',group:'Группа'}
 const outcomes={verified:'Проверено',confirmation:'Ждёт решения',matched:'Найдено',unknown:'Неизвестно',rejected:'Отклонено',pending:'Выполняется',dispatched:'Отправлено',timeout:'Время вышло',stopped:'Остановлено'}
 const reasons={scope:'Ограничение задачи',failed:'Ошибка операции',changed:'Страница изменилась',busy:'Поле занято',timeout:'Время вышло',stopped:'Доступ отключён',ambiguous:'Несколько совпадений'}
 function notice(text,error=false){
@@ -79,6 +79,7 @@ function render(){
   $('auto').textContent=state.automatic?'Автообновление вкл.':'Автообновление выкл.'
   if(!a.enabled){$('review').hidden=true;$('output').hidden=true;pending=null}
   if(section==='history')journal()
+  if(section==='sets')renderReports()
 }
 async function refresh(full=false,reset=false){
   state=await send('state',{tabs:full})
@@ -99,6 +100,7 @@ async function refresh(full=false,reset=false){
       $('target').append(opt)
     }
     recipes()
+    if(section==='sets')await refreshSets()
   }
   render()
 }
@@ -140,6 +142,7 @@ function recipes(){
   }
 }
 for(const btn of document.querySelectorAll('nav button'))btn.onclick=safe(async()=>{
+  if(section==='sets')closePreview()
   section=btn.dataset.show
   for(const tab of document.querySelectorAll('nav button')){
     tab.classList.toggle('selected',tab===btn)

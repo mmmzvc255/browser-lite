@@ -64,6 +64,7 @@ const updater=(()=>{
     if(auto&&Date.now()-lastActivity<quietTime)return 'recent-activity'
     for(const job of receipts.values())if(job.public.state==='pending'||job.output!==undefined)return 'active-task'
     for(const plan of plans.values())if(plan.until>Date.now())return 'unexpired-plan'
+    if(reportList().length)return 'active-report'
     return null
   }
   async function checkBusy(auto){

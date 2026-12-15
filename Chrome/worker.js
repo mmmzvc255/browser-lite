@@ -1,4 +1,4 @@
-importScripts('tasks.js','tab-tools.js','data.js','downloads.js','updates.js','access.js','flows.js','search.js','delta.js')
+importScripts('tasks.js','tab-tools.js','data.js','downloads.js','updates.js','access.js','flows.js','search.js','delta.js','worksets.js','reports.js')
 let enabled=false, generation='', port, retries=0
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -63,6 +63,7 @@ async function setEnabled(on){
  jobs.clear()
  frameIndex.clear()
  clearSnapshots()
+ clearReports()
  for(const job of receipts.values())clearTimeout(job.cleanup)
  receipts.clear()
  plans.clear()
@@ -140,6 +141,10 @@ async function handleRequest(req){
  check()
  if(head==='bg flows'&&!lines.length){const items=await flowList();check();return JSON.stringify(items)}
  if(req.featureSession!==undefined&&req.featureSession!==session)throw Error('Session changed. Refresh view.')
+ if(!lines.length&&/^bg (batch|retry|report)\b/.test(head)){
+  if(req.featureSession!==session)throw Error('Refresh session')
+  return reportRequest(head,session)
+ }
  if(!lines.length && /^bg files(?: (?:all|pending|saved|interrupted|missing|unknown))?$/.test(head))
   return fileList(head.split(' ')[2],offset,limit,check)
  if(/^bg result [a-zA-Z0-9_-]{1,64}$/.test(head))return receipt(head.slice(10),req.consume===true)

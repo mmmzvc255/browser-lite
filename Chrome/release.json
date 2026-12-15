@@ -1,20 +1,23 @@
 {
   "format": 1,
-  "version": "2.4.0",
+  "version": "2.5.0",
   "files": {
-    "manifest.json": "7944df03e792f1c60f451754afebdb6d5cf07b12978d9f92e061fb75cec1dd94",
-    "panel.html": "438bfba1691bcf4a8f6f9db853fd25ac97359bda1b565e249d6a9fd51288e8db",
-    "panel.css": "624436ed8a4fe3308fdcad91e003452065fe9bfd4fc3d4c313c2571a6837ce88",
-    "access.js": "451dba97aff93833ba70a2a43b4264ec6923998d3bf3c7cacc97d86da05dda77",
+    "manifest.json": "7d3b5dbf13fad0107e1af621c7fe18481f344cff6dcf60cf0b8707ae93a025c6",
+    "panel.html": "ca39381ef0359ad5a780593b96f280f769464b77a64d6743f71aaf3e0265f4e0",
+    "panel.css": "78afafe2f857fe652943613171fbc299b42a789f645435609ffdbd497034455b",
+    "access.js": "644cacdee104ee2c70d02b50749484852c45b9ee3406e8ce84fc34b27c79bf24",
     "data.js": "fb6a70e7bf4bf4bd2f092cda795b7703a43f4b5caa3ad16eebfd4fd8d7c90868",
     "delta.js": "55afa9a42995d02364bbdf4fda7b39790ef3c56a568918595babe28aa1103e29",
     "downloads.js": "f113218fd8339ae89e4353eeb10e8fc604195481d071a169ab7faef62beaba16",
-    "flows.js": "b6f873276fa0acd48f785862176e1515cff0736f9d00bf9054c2d8c49b53dc53",
-    "panel.js": "77971e8c6790ee3e2832bf26728fdecd9c0fc3908f7ded8979366703952ec73d",
+    "flows.js": "f057df843d57fda9dcea6b8cf3b0ee3e2525a87901fbb05f127cddb832797b50",
+    "panel.js": "ae1bc12a42fb4e94081ddcc8da8a6f6d4932634bd6d11d127852c1847867a063",
+    "reports.js": "5c4c7b1d1d652ffab3c83e0d3c842eca0b6bd011412b42838fa899976ff4f326",
     "search.js": "2658d019a33f4745bc68e3f716132f940c7db747617429f9261781cbb8eb4297",
     "tab-tools.js": "2af5027b9a91ad82892d0298ff4264e87dd91953eab56168834d3d4e5a0aa5d3",
-    "tasks.js": "712da13327e6e4618bc710564c61e17a4465ac9750426bdda879aa9f2ed8c29d",
-    "updates.js": "8004664fc50f090de49660f929d05e981424665aa983576977876a26154507f4",
-    "worker.js": "0d6597d86fc7c488dbc023f63f1b93485d851b0624b94d63c0a75ce316709288"
+    "tasks.js": "bad1ec045c40cc3a17e5ec93ff4216f46a1fb4e50e473b8cb95d45428a0429cd",
+    "updates.js": "ed2b2abe4e88223d2ed2eb5f6b8e7e75a04ad230c0e22492b4119d03f04e4d6c",
+    "work-panel.js": "64dd19716c1e356bce79df62581856cd5d7d2f589daa512ce5b726ccfd8cadeb",
+    "worker.js": "9bb18f10c9731dafb08ed611d07d0c30384412701abe52952bd8969b7b8f833a",
+    "worksets.js": "5b3447acc23b297e9a71e3758e5ef368876f4b37cf90202ac5eb993964ad80e5"
   }
 }

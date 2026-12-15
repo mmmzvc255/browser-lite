@@ -19,8 +19,8 @@ const pages={
 }
 async function batch(source,root,round){
   const version=JSON.parse(fs.readFileSync(path.join(source,'browser-lite/plugin.json'))).version
-  assert.ok(['2.1.0','2.4.0'].includes(version))
-  const modern=version==='2.4.0'
+  assert.ok(['2.1.0','2.5.0'].includes(version))
+  const modern=version==='2.5.0'
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bl-cost-')),ext=path.join(dir,'Chrome')
   fs.cpSync(path.join(source,'Chrome'),ext,{recursive:true})
   const file=path.join(ext,'worker.js')

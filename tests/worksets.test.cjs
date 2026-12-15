@@ -1,0 +1,161 @@
+'use strict'
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
+const {base,pause}=require('./harness.cjs')
+const {testPipe}=require('./pipe.cjs')
+const {createRequire}=require('node:module')
+let chromium
+try { ({chromium}=require('playwright-core')) }
+catch { ({chromium}=createRequire(process.execPath)('playwright-core')) }
+
+test('2.5 panel, batches, retry and CSV in an isolated profile',{timeout:60000},async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bl-panel-'))
+  const ext=path.join(dir,'Chrome')
+  fs.cpSync(path.join(base,'Chrome'),ext,{recursive:true})
+  const file=path.join(ext,'worker.js')
+  fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace("chrome.runtime.connectNative('local.browser_lite')","({onMessage:{addListener(){}},onDisconnect:{addListener(){}}})"))
+  const ctx=await chromium.launchPersistentContext(path.join(dir,'profile'),{
+    headless:true,channel:'chromium',args:['--disable-extensions-except='+ext,'--load-extension='+ext]
+  })
+  let pipe
+  t.after(async()=>{await pipe?.close();await ctx.close();fs.rmSync(dir,{recursive:true,force:true,maxRetries:3})})
+  const worker=ctx.serviceWorkers()[0]||await ctx.waitForEvent('serviceworker',{timeout:8000})
+  pipe=await testPipe(dir,req=>worker.evaluate(data=>handle(data),req))
+  const {run}=pipe
+  const json=async steps=>JSON.parse(await run(steps))
+  const server=require('node:http').createServer((req,res)=>{
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
+    res.end('<title>Склад</title><p>Готово</p><table><tr><th>Товар</th><th>Цена</th></tr>'+
+      '<tr><td>А, Б</td><td>0</td></tr><tr><td>=SUM(1)</td><td></td></tr></table>')
+  })
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  t.after(()=>server.close())
+  const root='http://127.0.0.1:'+server.address().port
+  const a=ctx.pages()[0],b=await ctx.newPage(),other=await ctx.newPage(),panel=await ctx.newPage()
+  await a.goto(root+'/north')
+  await b.goto(root+'/south')
+  await other.goto(root+'/report?session=hidden#test')
+  await panel.goto(new URL('panel.html',worker.url()).href)
+  panel.setDefaultTimeout(5000)
+  const errors=[]
+  panel.on('pageerror',err=>errors.push(err.message))
+  await panel.setViewportSize({width:356,height:840})
+  const ids=await worker.evaluate(async()=>Object.fromEntries((await chrome.tabs.query({url:sites})).map(t=>[new URL(t.url).pathname,t.id])))
+  const first=ids['/north'],second=ids['/south'],third=ids['/report']
+  const ui=async(type,body={})=>{
+    const response=await panel.evaluate(data=>chrome.runtime.sendMessage(data),{type,...body})
+    if(response.error)throw Error(response.error)
+    return response.value
+  }
+  await ui('saveFlow',{name:'Сводка',steps:['wait Готово','table 1']})
+  await ui('saveFlow',{name:'Кнопка',steps:['confirm Далее']})
+  await panel.click('[data-show=sets]')
+  const select=id=>panel.locator('#setTabs input[value="'+id+'"]')
+  const head='bg batch '+first+' '+second+' -- Сводка'
+  await t.test('preview excludes private addresses, serial opens deduplicate and removal persists',async()=>{
+    const unsafe=await worker.evaluate(()=>[
+      'https://example.org/login','https://example.org/invite/abc','https://example.org/#id',
+      'https://example.org/users/alice','https://example.org/a%40b.test','https://example.org/123456789',
+      'https://example.org/token/abc','https://example.org/report?code=hidden','https://example.org/jXfj67JMWqytB'
+    ].map(publicPage))
+    assert.ok(unsafe.every(url=>url===null))
+    for(const id of [first,second,third])await select(id).check()
+    await panel.click('#setEditor summary')
+    await panel.fill('#setName','Утро')
+    await panel.click('#previewSet')
+    await panel.locator('#setReview').waitFor()
+    assert.deepEqual((await panel.locator('#setURLs li').allTextContents()).sort(),[root+'/north',root+'/south'])
+    assert.equal((await ui('worksets')).length,0)
+    await panel.click('#saveSet')
+    await panel.locator('#savedSets .plan').waitFor()
+    const [set]=await ui('worksets')
+    assert.deepEqual(set.urls.sort(),[root+'/north',root+'/south'])
+    assert.doesNotMatch(JSON.stringify(set),/hidden|session|Склад/)
+    assert.equal((await ui('openSet',{id:set.id})).opened,0)
+    await other.goto(root+'/other')
+    const plan=await ui('previewSet',{tabs:[third]})
+    const more=await ui('saveSet',{name:'День',token:plan.token})
+    await other.close()
+    const id=more[1].id
+    const opened=await Promise.all([ui('openSet',{id}),ui('openSet',{id})])
+    assert.equal(opened[0].opened+opened[1].opened,1)
+    await ui('deleteSet',{id})
+    await ui('deleteSet',{id:set.id})
+    await panel.reload()
+    await panel.click('[data-show=sets]')
+    assert.deepEqual(await ui('worksets'),[])
+    assert.deepEqual(await worker.evaluate(async()=> (await chrome.storage.local.get('worksets')).worksets),[])
+  })
+  await t.test('panel runs a read batch, exports a selection with sources and blocks stale data',async()=>{
+    for(const id of [first,second])await select(id).check()
+    await panel.click('#runBatch')
+    await panel.locator('#reports button').first().click()
+    await panel.locator('#csv').waitFor()
+    assert.match(await panel.innerText('#reportInfo'),/4/)
+    assert.match(await panel.innerText('#columns'),/Пропуски · 2/)
+    assert.equal(await panel.locator('#columns input').count(),2)
+    await panel.locator('#columns input').last().uncheck()
+    if(process.env.BL_SCREENSHOTS)await panel.screenshot({path:path.join(process.env.BL_SCREENSHOTS,'sets250.png'),fullPage:true})
+    const download=panel.waitForEvent('download')
+    await panel.click('#downloadCSV')
+    const csv=fs.readFileSync(await (await download).path(),'utf8')
+    assert.ok(csv.startsWith('\uFEFF"Вкладка","Источник","Товар"\r\n'))
+    assert.match(csv,/"А, Б"/)
+    assert.match(csv,/"'=SUM\(1\)"/)
+    assert.ok(csv.includes(root+'/north')&&csv.includes(root+'/south'))
+    assert.doesNotMatch(csv,/Цена/)
+    const [report]=(await ui('state')).reports
+    await a.locator('td').first().evaluate(cell=>cell.textContent='Изменено')
+    await assert.rejects(ui('exportCSV',{...report,columns:['Товар']}),/изменились/)
+    await a.reload()
+    await assert.rejects(ui('exportCSV',{...report,columns:['Товар']}),/changed/)
+    const quoted=await worker.evaluate(()=>['первый\n"тест"!', '', '0', ' +1','@cmd','-4','\t=1'].map(csvCell))
+    assert.deepEqual(quoted,['"первый\n""тест""!"','""','"0"','"\' +1"','"\'@cmd"','"\'-4"','"\'\t=1"'])
+    assert.ok(await panel.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  })
+  await t.test('timeout keeps verified output, retry only failed reads and prevent live clicks',async()=>{
+    await assert.rejects(run(head.replace('Сводка','Кнопка')),/read-only/)
+    await b.locator('p').evaluate(p=>p.remove())
+    const partial=await json(head)
+    assert.equal(partial.state,'partial')
+    assert.deepEqual(partial.rows.map(r=>r.status),['ok','timeout'])
+    assert.equal(partial.rows[0].source,root+'/north')
+    assert.equal(partial.rows[1].source,root+'/south')
+    await a.locator('td').first().evaluate(cell=>cell.textContent='Новое')
+    await b.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<p>Готово</p>'))
+    const complete=await json('bg retry '+partial.token)
+    assert.equal(complete.state,'complete')
+    assert.deepEqual(complete.rows[0],partial.rows[0])
+    assert.equal(complete.rows[1].output.rows[0][1],'0')
+    await assert.rejects(run('bg retry '+partial.token),/No failed/)
+    assert.deepEqual((await json('bg report '+partial.token+' '+first)).output,partial.rows[0].output)
+    const preview=await ui('previewReport',{token:partial.token})
+    assert.equal(preview.count,4)
+    assert.equal((await ui('state')).reports.find(r=>r.token===partial.token).revision,2)
+    await assert.rejects(ui('exportCSV',{token:partial.token,revision:1,columns:['Товар']}),/Обновите/)
+    await worker.evaluate(token=>{reports.get(token).expires=Date.now()-1},partial.token)
+    await assert.rejects(ui('exportCSV',{...preview,columns:['Товар']}),/expired/)
+  })
+  await t.test('read scope blocks CSV and sets, redirects count as failures and stop clears reports',async()=>{
+    await ui('configure',{mode:'read',minutes:5,tabs:[{id:first,origin:root},{id:second,origin:root}]})
+    await assert.rejects(ui('previewSet',{tabs:[first]}),/обычный режим/)
+    const report=await json(head)
+    const preview=await ui('previewReport',{token:report.token})
+    await assert.rejects(ui('exportCSV',{...preview,columns:['Товар']}),/режиме чтения/)
+    await a.locator('p').evaluate(p=>p.remove())
+    const waiting=json(head)
+    await pause(300)
+    await b.goto('data:text/html,Outside')
+    await a.evaluate(()=>document.body.insertAdjacentHTML('beforeend','<p>Готово</p>'))
+    const changed=await waiting
+    assert.deepEqual(changed.rows.map(row=>row.status),['ok','unavailable'])
+    await a.locator('p').evaluate(p=>p.remove())
+    const stopped=assert.rejects(run(head),/Stopped|OFF/)
+    await pause(250)
+    assert.equal(await run('bg stop'),'OFF')
+    await stopped
+    assert.equal(await worker.evaluate(()=>reports.size),0)
+    assert.deepEqual(errors,[])
+  })
+})
