@@ -1,4 +1,68 @@
 let enabled=false, generation='', port, retries=0
+const jobs=new Set()
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+async function report(id,check,wait=0){
+ if(!jobs.has(id))throw Error('Unknown download')
+ const until=Date.now()+wait
+ for(;;){
+  check()
+  const [item]=await chrome.downloads.search({id})
+  check()
+  if(!item)return 'Unknown download '+id
+  if(item.state==='complete'){
+   if(!item.exists)return 'Missing '+id
+   return 'Saved '+id+' '+item.filename+' ('+item.bytesReceived+' B)'
+  }
+  if(item.state==='interrupted')throw Error('Download '+id+': '+(item.error||'interrupted'))
+  if(Date.now()>=until)return 'Pending '+id+' '+item.bytesReceived+' B'
+  await sleep(150)
+ }
+}
+async function track(id,check){
+ jobs.add(id)
+ if(jobs.size>100)jobs.delete(jobs.values().next().value)
+ return report(id,check,2000)
+}
+function reference(href){
+ const u=new URL(href)
+ if(!/^https?:$/.test(u.protocol)||u.username||u.password)throw Error('Unsupported link')
+ if(['drive.google.com','docs.google.com'].includes(u.hostname)){
+  const key=u.pathname.match(/\/(?:d|folders)\/([a-zA-Z0-9_-]+)/)?.[1]||u.searchParams.get('id')
+  if(key&&/^[\w-]+$/.test(key))return 'Drive '+key+' '+u.origin+u.pathname+(u.searchParams.has('id')?'?id='+key:'')
+ }
+ return (u.origin+u.pathname).slice(0,512)
+}
+async function invoke(id,line,origin,limit,offset,session,check,pageURL){
+ const listen=line.startsWith('download ')
+ let candidate
+ const created=item=>{
+   if(!item.incognito&&item.referrer===pageURL&&!item.byExtensionId)candidate=item.id
+ }
+ if(listen)chrome.downloads.onCreated.addListener(created)
+ try{
+  const [r]=await chrome.scripting.executeScript({target:{tabId:id},func:step,args:[line,origin,limit||0,offset,session]})
+  check()
+  const result=r?.result
+  if(!result||result.error)return result
+  if(result.href)return {text:reference(result.href)}
+  if(result.file){
+   const url=new URL(result.file)
+   if(!/^https?:$/.test(url.protocol)||url.username||url.password)throw Error('Unsupported download URL')
+   if(['drive.google.com','docs.google.com'].includes(url.hostname)&&!/(?:\/export(?:\/|$)|^\/(?:uc|download)$)/.test(url.pathname))
+    throw Error('Drive preview. Use ref and Google Drive fetch/export or its Download control.')
+   const options={url:url.href,saveAs:false,conflictAction:'uniquify'}
+   if(result.name&&/^[^\\/:*?"<>|\x00-\x1f]{1,160}$/.test(result.name)&&!/[ .]$/.test(result.name))options.filename=result.name
+   const job=await chrome.downloads.download(options)
+   return {text:await track(job,check)}
+  }
+  if(result.triggered){
+   for(let i=0;i<12&&candidate===undefined;i++){check();await sleep(120)}
+   check()
+   return {text:candidate===undefined?'Click sent. Download unconfirmed. Check Chrome before retrying.':await track(candidate,check)}
+  }
+  return result
+ }finally{if(listen)chrome.downloads.onCreated.removeListener(created)}
+}
 const sites=['http://*/*','https://*/*']
 const usable=t=>!!t&&!t.incognito&&/^https?:\/\//i.test(t.url)&&!/^https?:\/\/(chromewebstore\.google\.com\/|chrome\.google\.com\/webstore)/i.test(t.url)
 async function paint(){
@@ -11,6 +75,7 @@ async function paint(){
 }
 async function setEnabled(on){
  enabled=false
+ jobs.clear()
  generation=crypto.randomUUID()
  await chrome.storage.local.set({enabled:on})
  enabled=on
@@ -63,6 +128,7 @@ async function handle({steps,limit,offset=0}){
  const session=generation
  const check=()=>{if(!enabled||session!==generation)throw Error('OFF')}
  check()
+ if(/^bg file \d+$/.test(head))return report(Number(head.slice(8)),check)
  if(head==='bg tabs'||head.startsWith('bg tabs ')){
   const q=head.slice(7).trim().toLowerCase()
   const rows=[]
@@ -83,8 +149,8 @@ async function handle({steps,limit,offset=0}){
  if(!/^bg \d+$/.test(head)||lines.length>15)throw Error('Use bg tabs or bg ID and up to 15 steps')
  const id=Number(head.slice(3))
  let origin
- if(lines.some((line,i)=>i<lines.length-1&&/^(read|view|quiet)( |$)/.test(line)))throw Error('Observation must be last')
- if(!/^(read|view|quiet)( |$)/.test(lines.at(-1)||''))lines.push('view')
+ if(lines.some((line,i)=>i<lines.length-1&&/^(read|view|quiet|ref|download)( |$)/.test(line)))throw Error('Observation or download must be last')
+ if(!/^(read|view|quiet|ref|download)( |$)/.test(lines.at(-1)||''))lines.push('view')
  for(const [index,line] of lines.entries()){
   check()
   const t=await chrome.tabs.get(id)
@@ -92,16 +158,17 @@ async function handle({steps,limit,offset=0}){
   if(!usable(t)||t.active||t.discarded||t.status!=='complete'||t.pendingUrl)throw Error('Paused before step '+(index+1))
   origin??=new URL(t.url).origin
   if(origin!==new URL(t.url).origin)throw Error('Site changed')
-  const [r]=await chrome.scripting.executeScript({target:{tabId:id},func:step,args:[line,origin,limit||0,offset,session]})
+  const result=await invoke(id,line,origin,limit,offset,session,check,t.url)
   check()
-  if(!r?.result||r.result.error)throw Error('Step '+(index+1)+': '+(r?.result?.error||'check page before retry'))
-  if(r.result.text!==undefined)return r.result.text
+  if(!result||result.error)throw Error('Step '+(index+1)+': '+(result?.error||'check page before retry'))
+  if(result.text!==undefined)return result.text
  }
 }
 function step(line,origin,limit,offset,session){
  if(location.origin!==origin||document.visibilityState!=='hidden'||document.hasFocus())return {error:'Tab visible or changed'}
  const [op,...rest]=line.split(' '),arg=rest.join(' '),q=arg.toLowerCase()
  if(op==='quiet')return {text:'ok'}
+ if(op==='ref'&&!arg)return {href:location.href}
  if(op==='read'){
   const n=Math.min(limit||900,4500)
   const s=(document.body?.innerText||'').split('\n').filter(l=>l.toLowerCase().includes(q)).join('\n')
@@ -113,10 +180,16 @@ function step(line,origin,limit,offset,session){
  if(op==='view'){
   state.refs.clear()
   const rows=[]
-  for(const el of document.querySelectorAll('button,a[href],input,textarea,select,summary,[role=button],[role=link],[contenteditable=true]')){
+  function* controls(root){
+   for(const e of root.querySelectorAll('*')){
+    if(e.shadowRoot)yield* controls(e.shadowRoot)
+    if(e.matches('button,a[href],input,textarea,select,summary,[role=button],[role=link],[role=menuitem],[role=option],[role=tab],[contenteditable=true]'))yield e
+   }
+  }
+  for(const el of controls(document)){
    if(!el.getClientRects().length||getComputedStyle(el).visibility!=='visible')continue
    const label=el.getAttribute('aria-label')||el.labels?.[0]?.innerText||el.placeholder||(el.localName==='select'?Array.from(el.options,o=>o.text).join('|'):el.innerText)||el.title||el.name||''
-   const name=((el.type||el.localName)+' '+label+(el.checked?' ✓':'')+(el.disabled?' disabled':'')).replace(/\s+/g,' ').slice(0,110)
+   const name=((el.hasAttribute('download')?'dl':el.getAttribute('role')||el.type||el.localName)+' '+label+(el.checked?' ✓':'')+(el.disabled?' disabled':'')).replace(/\s+/g,' ').slice(0,110)
    if(!name.toLowerCase().includes(q))continue
    if(offset>0){offset--;continue}
    if(rows.length>=Math.min(limit||18,35)){rows.push('…');break}
@@ -128,14 +201,27 @@ function step(line,origin,limit,offset,session){
  }
  const el=state.refs.get(rest[0]),value=rest.slice(1).join(' ')
  if(!el?.isConnected||el.matches(':disabled')||!el.getClientRects().length)return {error:'Refresh view'}
- if(op==='click'){
+ if(op==='ref'){
+  const a=el.closest('a[href]')
+  return a?{href:a.href}:{error:'No link'}
+ }
+ if(op==='click'||op==='download'){
   const link=el.closest('a[href]')
   if(link){
-   if(link.origin!==origin||link.hasAttribute('download'))return {error:'External link or download'}
+   if(op==='download'||link.hasAttribute('download')){
+    if(link.protocol==='blob:'||link.protocol==='data:'){
+     const a=document.createElement('a')
+     a.href=link.href;a.download=link.download||'';a.click()
+     return {triggered:op==='download'}
+    }
+    return {file:link.href,name:link.download}
+   }
+   if(link.origin!==origin)return {error:'External link: use ref for connector or dl for file'}
    location.assign(link.href)
   }else{
    if(el.closest('[target]:not([target="_self"]),[formtarget]')||el.form?.target&&el.form.target!=='_self'||el.type==='file')return {error:'May open another window'}
    el.click()
+   if(op==='download')return {triggered:true}
   }
  }else if(op==='fill'||op==='select'){
   if(op==='select'&&el instanceof HTMLSelectElement){

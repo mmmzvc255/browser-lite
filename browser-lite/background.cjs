@@ -3,17 +3,17 @@ const maps=new Map(), last=new Map()
 let serial=0
 module.exports=async function background({steps,limit,offset}){
  const [head,...lines]=steps.trim().split(/\r?\n/).filter(Boolean)
- if(head==='bg stop'||head==='bg status'||/^bg tabs(?: |$)/.test(head)){
+ if(head==='bg stop'||head==='bg status'||/^bg (tabs(?: |$)|file \d+$)/.test(head)){
   if(lines.length)throw Error('Use a single control command')
   const result=await send({steps:head,limit,offset})
   if(result[0].text==='OFF'){maps.clear();last.clear()}
   return result
  }
  const ids=maps.get(head)
- const aliases={v:'view',r:'read',c:'click',f:'fill',s:'select',q:'quiet',d:'diff'}
+ const aliases={v:'view',r:'read',c:'click',f:'fill',s:'select',q:'quiet',d:'diff',dl:'download'}
  const cmds=lines.map(line=>{
   const [op,...parts]=line.split(' '),cmd=aliases[op]||op
-  if(['click','fill','select'].includes(cmd)&&/^\d+$/.test(parts[0])){
+  if(['click','fill','select','download','ref'].includes(cmd)&&/^\d+$/.test(parts[0])){
    if(!ids?.has(parts[0]))throw Error('Refresh view')
    parts[0]=ids.get(parts[0])
   }
@@ -22,7 +22,7 @@ module.exports=async function background({steps,limit,offset}){
  if(!cmds.length)cmds.push('view')
  const final=cmds.at(-1),diff=/^diff( |$)/.test(final)
  if(diff)cmds[cmds.length-1]=final.replace(/^diff/,'read')
- else if(!/^(read|view|quiet)( |$)/.test(final))cmds.push('quiet')
+ else if(!/^(read|view|quiet|ref|download)( |$)/.test(final))cmds.push('quiet')
  const view=/^view( |$)/.test(cmds.at(-1))
  const out=await send({steps:[head,...cmds].join('\n'),limit:limit||(view?12:600),offset})
  let text=out[0].text

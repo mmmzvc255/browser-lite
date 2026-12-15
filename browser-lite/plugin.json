@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "browser-lite",
-  "version": "1.4.0",
-  "description": "Фоновое управление открытыми и новыми веб-вкладками Chrome через расширение Browser Lite Background. Отдельное окно доступно через Playwright.",
+  "version": "1.5.0",
+  "description": "Фоновое управление открытыми и новыми веб-вкладками Chrome через расширение Browser Lite Background. Скачивание файлов и передача ссылок плагинам Codex, включая Google Drive.",
   "extensions": {
     "com.openai": {
       "interface": {
@@ -15,6 +15,7 @@
     }
   }
 }
+
 
 
 

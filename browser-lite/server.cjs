@@ -7,7 +7,7 @@ let chromium
 try { ({chromium}=require('playwright-core')) }
 catch { ({chromium}=createRequire(process.execPath)('playwright-core')) }
 
-const tool={name:'browser',description:'Chrome: bg stop (all), bg status, bg tabs [filter] (* active), bg ID then lines f ID text, c ID, s ID label, scroll px. End v [filter] controls, r [filter] text, d [filter] text (= unchanged). Actions default ok. Private window only by request.',
+const tool={name:'browser',description:'Chrome: bg stop/status, bg tabs [filter] (* active), bg file N, bg ID then lines f ID text, c ID, s ID label, scroll px. End v/r/d [filter] controls/text/diff, ref [ID] for Drive or connector, dl ID to download.',
  inputSchema:{type:'object',properties:{steps:{type:'string'},offset:{type:'integer',minimum:0,description:'Skip matches (read: characters)'},limit:{type:'integer',minimum:1,description:'Background: 12 controls or 600 chars'}},required:['steps'],additionalProperties:false}}
 let browser,ctx,page,serial=0,tabId=0
 const tabs=new Map(), refs=new Map()
@@ -18,7 +18,29 @@ async function clear(){
  refs.clear()
  await Promise.allSettled(old.map(h=>h.dispose()))
 }
+const pending=new Set(), saved=[]
+async function persist(download){
+ const fs=require('node:fs/promises')
+ const {basename,parse}=require('node:path')
+ const dir=join(require('node:os').homedir(),'Downloads')
+ const name=basename(download.suggestedFilename()).replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').replace(/[. ]+$/,'')||'file'
+ const {name:stem,ext}=parse(name)
+ const src=await download.path()
+ await fs.mkdir(dir,{recursive:true})
+ for(let i=0;i<1000;i++){
+  const path=join(dir,i?stem+' ('+i+')'+ext:name)
+  try{await fs.copyFile(src,path,fs.constants.COPYFILE_EXCL);return 'Saved '+path}
+  catch(e){if(e.code!=='EEXIST')throw e}
+ }
+ throw Error('Name collision')
+}
 function register(p){
+ p.on('download',d=>{
+  const job=persist(d).catch(e=>'Download failed: '+e.message.slice(0,120)).then(m=>{
+   pending.delete(job);saved.push(m);if(saved.length>10)saved.shift()
+  })
+  pending.add(job)
+ })
  tabs.set(++tabId,p)
  p.on('close',()=>{ for(const [id,t] of tabs) if(t===p) tabs.delete(id) })
  p.setDefaultTimeout(4000)
@@ -29,7 +51,7 @@ async function start(){
   const exe=['Google/Chrome/Application/chrome.exe','Microsoft/Edge/Application/msedge.exe'].flatMap(f=>
     [process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.LOCALAPPDATA].filter(Boolean).map(d=>join(d,f))).find(existsSync)
   browser=await chromium.launch({executablePath:exe,headless:false})
-  ctx=await browser.newContext({viewport:null,acceptDownloads:false})
+  ctx=await browser.newContext({viewport:null,acceptDownloads:true})
   ctx.on('page',register)
  }
  if(!page || page.isClosed()){
@@ -38,6 +60,7 @@ async function start(){
  }
 }
 async function stop(){
+ await Promise.all([...pending])
  await clear()
  await browser?.close()
  tabs.clear()
@@ -120,9 +143,10 @@ async function run({steps,offset=0,limit}){
    i++
    const [op,...parts]=line.trimStart().split(' '),arg=parts.join(' '),id=Number(parts[0]),value=parts.slice(1).join(' ')
    if(op==='stop'){await stop();return [txt('stopped')]}
+   if(op==='files')return [txt(saved.splice(0).concat(pending.size?['Pending '+pending.size]:[]).join('\n')||'(empty)')]
    await start()
    const h=refs.get(id)
-   if(['click','hover','fill','select'].includes(op)&&!h) throw Error('Unknown ID. Request view')
+   if(['click','hover','fill','select','dl','download'].includes(op)&&!h) throw Error('Unknown ID. Request view')
    switch(op){
     case 'open':case 'new':{
      if(arg && !/^https?:\/\//i.test(arg)) throw Error('HTTP(S) URL required')
@@ -138,6 +162,13 @@ async function run({steps,offset=0,limit}){
     case 'close':await clear();await page.close();if(!tabs.size)return [txt('closed')];await start();break
     case 'back':case 'forward':case 'reload':
      await clear();await page[{back:'goBack',forward:'goForward',reload:'reload'}[op]]({waitUntil:'domcontentloaded'});break
+    case 'dl':case 'download':{
+     const event=page.waitForEvent('download',{timeout:5000}).catch(()=>null)
+     await h.click()
+     if(!await event)return [txt('Click sent. Check files before retrying.')]
+     await Promise.race([Promise.all([...pending]),new Promise(resolve=>setTimeout(resolve,2000).unref())])
+     return [txt(saved.splice(0).join('\n')||'Pending. Check files')]
+    }
     case 'hover':case 'click':await h[op]();break
     case 'fill':await h.fill(value);break
     case 'select':await h.selectOption({label:value});break
@@ -161,7 +192,7 @@ async function dispatch(r){
  const send=o=>console.log(JSON.stringify({jsonrpc:'2.0',id:r.id,...o}))
  if(r.id===undefined)return
  switch(r.method){
-  case 'initialize':return send({result:{protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(r.params.protocolVersion)?r.params.protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'browser-lite',version:'1.4.0'}}})
+  case 'initialize':return send({result:{protocolVersion:['2024-11-05','2025-03-26','2025-06-18','2025-11-25'].includes(r.params.protocolVersion)?r.params.protocolVersion:'2025-06-18',capabilities:{tools:{}},serverInfo:{name:'browser-lite',version:'1.5.0'}}})
   case 'ping':return send({result:{}})
   case 'tools/list':return send({result:{tools:[tool]}})
   case 'tools/call':

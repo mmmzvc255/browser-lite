@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Browser Lite Background",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Фоновый доступ Codex к обычным веб-вкладкам. Нажмите значок для общей остановки или возобновления.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnX8B67Dc+KRp/JGoZyBKVhFwY99rESl9+cHnT3tmTiTosTTvUOFexF09JJdrGdobJUrsgIew44YpZoGxhhZjJnvQyhOU7rGdRMwVYKIzjlUA9Wv8SBDQDTwZGQyXrlbXtsnH67eB0KKHNFfKSPI8JUCMghxo6/nt8ozykWxpYtHrp7XQ0T25+tdNcz46g5b2MkyHPWBUxROF1X/wNyeyVAkumnoB/FZ0C+Nr0pVu6eYAP2Ba9oH+6eiEDG0K6Ug2uzKnk5GVFa6yJEOUIVDx49tqo2kww8CaDZ5rCxzwRQu6qqa1pTPl6+bnBzX8ePdK8kRbbWqa2zdPQ2bxcFrVVwIDAQAB",
   "permissions": [
+    "downloads",
     "scripting",
     "nativeMessaging",
     "storage"
