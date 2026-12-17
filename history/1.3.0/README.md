@@ -1,5 +1,5 @@
 # Browser Lite 1.3.0
 
-Сохранились тест и тестовая копия расширения с локальным адресом и дополнительным кодом проверки. Не загружайте её в рабочий профиль Chrome.
+This snapshot contains a test and a test build of the extension with a local address and extra verification code. Do not load it into your everyday Chrome profile.
 
-Сохранившиеся материалы для изучения. Это неполный архив, установка из него не поддерживается.
+This partial archive is for reference only. Installation from this snapshot is unsupported.

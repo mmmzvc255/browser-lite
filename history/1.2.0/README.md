@@ -1,5 +1,5 @@
 # Browser Lite 1.2.0
 
-Сохранились сервер MCP, исходный фоновый обработчик и тест. Версия подтверждена сервером. Отдельная версия обработчика не установлена.
+This snapshot contains the MCP server, the original background handler, and a test. The server confirms version 1.2.0. The background handler's own version is unknown.
 
-Сохранившиеся материалы для изучения. Это неполный архив, установка из него не поддерживается.
+This partial archive is for reference only. Installation from this snapshot is unsupported.

@@ -1,5 +1,5 @@
 # Browser Lite 1.0.0
 
-Сохранился тест изолированного браузера. Исходники пакета отсутствуют.
+Only the test for the isolated browser window survives. The plugin source code is missing.
 
-Сохранившиеся материалы для изучения. Это неполный архив, установка из него не поддерживается.
+This partial archive is for reference only. Installation from this snapshot is unsupported.
