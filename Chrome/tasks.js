@@ -7,7 +7,7 @@ function capabilities(){
   return JSON.stringify({protocol:2,...adapter.identity(),extension:webext.runtime.getManifest().version,
     session:generation,status:enabled?'ON':'OFF',maxSteps:15,
     bg:adapter.commands('batch retry report related return search scope flows flow status stop caps update tabs file files result find duplicates open group undo compare | view read ref click fill select check scroll download quiet wait expect mute pin activate search show delta reload back forward frames frame extract'),
-    features:{figures:Number(adapter.identity().browser==='Chrome'),connections:1,panel:adapter.panel,groups:Number(!!webext.tabs.group),focus:Number(!!webext.windows?.update),worksets:1,batch:1,csv:1,related:1,returnTab:1,searchTabs:1,delta:1,columns:1,fields:1,search:1,activate:Number(adapter.activate),scopes:1,flows:1,data:1,localUpdate:Number(adapter.localUpdate),compareTabs:10,rows:50,downloads:adapter.downloads?100:0,frames:40},
+    features:{figures:1,pdf:1,connections:1,panel:adapter.panel,groups:Number(!!webext.tabs.group),focus:Number(!!webext.windows?.update),worksets:1,batch:1,csv:1,related:1,returnTab:1,searchTabs:1,delta:1,columns:1,fields:1,search:1,activate:Number(adapter.activate),scopes:1,flows:1,data:1,localUpdate:Number(adapter.localUpdate),compareTabs:10,rows:50,downloads:adapter.downloads?100:0,frames:40},
     automaticUpdates:updater.summary().automatic,
     conditions:['text','gone','enabled','navigation'],maxWaitMs:30000})
 }

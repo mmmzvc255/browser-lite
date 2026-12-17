@@ -8,6 +8,7 @@ let chromium
 try{({chromium}=require('playwright-core'))}
 catch{({chromium}=require('node:module').createRequire(process.execPath)('playwright-core'))}
 const {launchUnpacked,extensionId}=require('./unpacked.cjs')
+const visual=require('./visual.cjs')
 const [nonce,dir,mode,yandex]=process.argv.slice(2)
 assert.match(nonce,/^[a-f0-9]{32}$/)
 assert.equal(path.basename(dir),'bl-'+nonce)
@@ -23,13 +24,14 @@ const browser=require(path.join(plugin,'background.cjs'))
 const run=async steps=>(await browser({steps}))[0].text
 const sessions=[]
 const server=http.createServer((req,res)=>{
+  if(visual.serve(req,res))return
   if(req.url==='/fixture.csv'){
     res.setHeader('Content-Type','text/csv')
     res.setHeader('Content-Disposition','attachment; filename="fixture.csv"')
     return res.end('id,value\n1,ok\n')
   }
   res.setHeader('content-type','text/html')
-  res.end('<title>Report</title><p>Fixture '+req.url.slice(1)+'</p><input placeholder="City"><a href="/fixture.csv" download="fixture.csv">Sample</a>')
+  res.end('<title>Report</title><p>Fixture '+req.url.slice(1)+'</p><input placeholder="City"><a href="/fixture.csv" download="fixture.csv">Sample</a>'+visual.html)
 })
 function selectTestHost(ext,family){
   const file=path.join(ext,'worker.js')
@@ -101,6 +103,14 @@ async function launch(name,executablePath,root,restart=false){
 async function check({name,worker,id,page,connection,ctx,ext,profile,downloadsPath,foreground},root){
   const prefix='bg '+connection.id+' '
   const tab=step=>run(prefix+id+'\n'+step)
+  await checkNewSources()
+  async function checkNewSources(){
+    const features=JSON.parse(await run(prefix+'caps')).features
+    assert.equal(features.figures,1)
+    assert.equal(features.pdf,1)
+    await visual.checkVisual(page,steps=>browser({steps:prefix+id+'\n'+steps}))
+    console.log(name,'canvas, SVG, background, PDF, lazy loading OK')
+  }
   assert.match(await run(prefix+'tabs Report'),new RegExp('\\b'+id+' '))
   assert.match(await tab('r'),new RegExp('Fixture '+name))
   assert.equal(JSON.parse(await tab('search Fixture')).total,1)
@@ -147,12 +157,12 @@ async function check({name,worker,id,page,connection,ctx,ext,profile,downloadsPa
     await ctx.close()
     const file=path.join(ext,'manifest.json')
     const manifest=JSON.parse(fs.readFileSync(file))
-    manifest.version='2.7.1'
+    manifest.version='2.8.1'
     fs.writeFileSync(file,JSON.stringify(manifest))
     require('../release.cjs')(ext)
     const next=await launch('Yandex',yandex,root,true)
     assert.notEqual(next.connection.id,connection.id)
-    assert.equal(JSON.parse(await run('bg '+next.connection.id+' info')).extension,'2.7.1')
+    assert.equal(JSON.parse(await run('bg '+next.connection.id+' info')).extension,'2.8.1')
     assert.equal(next.profile,profile,'profile changed after restart')
     await assert.rejects(tab('r'),/unavailable/)
     const fresh='bg '+next.connection.id+' '+next.id+'\n'
@@ -165,7 +175,7 @@ async function check({name,worker,id,page,connection,ctx,ext,profile,downloadsPa
   assert.equal(JSON.parse(await run(prefix+'update check')).state,'current')
   const manifest=path.join(ext,'manifest.json')
   const m=JSON.parse(fs.readFileSync(manifest))
-  m.version='2.7.1'
+  m.version='2.8.1'
   fs.writeFileSync(manifest,JSON.stringify(m))
   require('../release.cjs')(ext)
   const update=JSON.parse(await run(prefix+'update now'))
@@ -180,7 +190,7 @@ async function check({name,worker,id,page,connection,ctx,ext,profile,downloadsPa
     throw Error('no new connection after update')
   }
   await assert.rejects(tab('r'),/unavailable/)
-  assert.equal(JSON.parse(await run('bg '+next.id+' info')).extension,'2.7.1')
+  assert.equal(JSON.parse(await run('bg '+next.id+' info')).extension,'2.8.1')
   await assert.rejects(run('bg '+next.id+' '+id+'\nf '+input+' Retry'),/Refresh view/)
   console.log(name,'read, search, focus, form, panel, restrictions, update and reconnect OK')
 }

@@ -7,13 +7,13 @@ const gecko='browser-lite@local.browser-lite'
 const origin='chrome-extension://olalfhbhlbpenegikcdpdhgfmeicodid/'
 
 // Pin Firefox injections to the isolated document, even on builds without documentIds.
-// Wrap the seven standalone injected functions at build time. No runtime source evaluation.
+// Wrap standalone injected functions at build time. No runtime source evaluation.
 function guard(code){
-  return code.replace(/^function (inspectFrame|extractPage|captureLines|checkCondition|step|searchDocument|findFlowControl)(\([^\n]*\{[\s\S]*?^\})/gm,
-    (_,name,body)=>'function '+name+'(expected,...parameters){\n'+
+  return code.replace(/^(async )?function (inspectFrame|extractPage|captureLines|checkCondition|step|searchDocument|findFlowControl|figurePage)(\([^\n]*\{[\s\S]*?^\})/gm,
+    (_,prefix='',name,body)=>prefix+'function '+name+'(expected,...parameters){\n'+
     '  const id=globalThis.browserLiteDocument??=Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-")\n'+
     '  if(expected&&expected!==id)return {changed:true}\n'+
-    '  return {id,value:run(...parameters)}\n  function run'+body+'\n}')
+    '  return {id,value:'+(prefix?'await ':'')+'run(...parameters)}\n  '+prefix+'function run'+body+'\n}')
 }
 function build(family,root=path.join(__dirname,'dist')){
   if(!['Edge','Yandex','Firefox'].includes(family))throw Error('Unknown browser')

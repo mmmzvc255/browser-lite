@@ -1,2 +1,3 @@
 # Preserve original bytes for Chrome/release.json checksums.
 * -text
+*.pdf binary

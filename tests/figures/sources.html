@@ -1,0 +1,24 @@
+<section id="sources">
+  <canvas width="32" height="24" aria-label="Red"></canvas>
+  <canvas width="48" height="32" aria-label="Blue"></canvas>
+  <svg width="100" height="50" viewBox="0 0 100 50" aria-label="Chart">
+    <rect class="bar" width="100" height="50"/>
+  </svg>
+  <div style="width:430px;height:146px;background-image:url(/catalog.svg)" aria-label="Cover"></div>
+  <iframe title="Scanned layouts" src="/scan.pdf" width="430" height="180"></iframe>
+  <img loading="lazy" alt="Deferred" width="120" height="60">
+</section>
+<style>#sources .bar { fill: rgb(0,128,0) }</style>
+<script>
+  for (const canvas of document.querySelectorAll('#sources canvas')) {
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = canvas.getAttribute('aria-label')
+    ctx.fillRect(0,0,canvas.width,canvas.height)
+  }
+  window.loadDeferred = async () => {
+    const img = document.querySelector('#sources img')
+    img.loading = 'eager'
+    img.src = '/book.svg'
+    await img.decode()
+  }
+</script>

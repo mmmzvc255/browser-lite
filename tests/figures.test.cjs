@@ -42,3 +42,25 @@ test('Stop during final part suppresses output',async()=>{
 test('Refuse malformed crop without transport',async()=>{
   await assert.rejects(receive({steps:request.steps+' crop=-1,2,3,4'},assert.fail,()=>{}),/Use extract/)
 })
+test('Reject invalid page selectors before sending a request',async()=>{
+  for(const arg of ['0','-1','1.5','2 extra','100000','../file']){
+    await assert.rejects(receive({steps:request.steps+' page='+arg},assert.fail,()=>{}),/Use extract/)
+  }
+})
+test('Never confuse PDF bytes with an image, or vice versa',async()=>{
+  await assert.rejects(receive(request,send(p=>({...p,format:'pdf'})),()=>{}),/invalid image/)
+  await assert.rejects(receive({steps:request.steps+' page=2'},send(p=>p),()=>{}),/invalid image/)
+})
+test('Reject oversized and non-PDF input before invoking Poppler',async()=>{
+  const render=require('../browser-lite/pdf.cjs')
+  for(const bytes of [Buffer.from('HTML'),Buffer.alloc(6291457)]){
+    await assert.rejects(render(bytes,1,null,assert.fail),/Invalid PDF/)
+  }
+})
+test('Closed viewer reports an explicit reason without a second attempt',async()=>{
+  const {harness}=require('./harness.cjs')
+  let attempts=0
+  const {client}=await harness(async()=>{attempts++;throw Error('Restricted document')})
+  await assert.rejects(client()('bg 42\nextract figures'),/Viewer blocked/)
+  assert.equal(attempts,1)
+})

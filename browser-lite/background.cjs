@@ -96,7 +96,7 @@ function createClient(transport,pipe){
     guard()
     requireCurrent(info)
     if(info.features?.data!==1)throw Error('Reload Browser Lite Background 1.9 in Chrome. No actions sent.')
-    if(feature&&info.features?.[feature]!==1)throw Error(feature==='figures'?'Figures require Browser Lite 2.7 in Chrome':'Requires Browser Lite 2.3')
+    if(feature&&info.features?.[feature]!==1)throw Error(feature==='pdf'?'PDF requires 2.8':feature==='figures'?'Figures require Browser Lite 2.7+':'Requires Browser Lite 2.3')
     return info.session
   }
   function tabIds(value){
@@ -301,7 +301,7 @@ function createClient(transport,pipe){
       if(/^extract figures?\b/.test(lines[0])){
         const list=lines[0]==='extract figures'
         if(!list&&(offset||limit!==undefined))throw Error('Use crop=x,y,w,h for one figure')
-        const featureSession=await dataSession(guard,'figures')
+        const featureSession=await dataSession(guard,lines[0].includes(' page=')?'pdf':'figures')
         const request={steps:head+'\n'+lines[0],featureSession,frameId}
         if(!list)return receiveFigure(request,send,guard)
         const result=await send({...request,offset,limit})

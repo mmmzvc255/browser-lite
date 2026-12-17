@@ -10,6 +10,7 @@ const {spawn}=require('node:child_process')
 const {once}=require('node:events')
 const {createInterface}=require('node:readline')
 const {createRequire}=require('node:module')
+const visual=require('./visual.cjs')
 let pw
 try{pw=require('playwright-core')}catch{pw=createRequire(process.execPath)('playwright-core')}
 const root=path.resolve(__dirname,'..')
@@ -59,6 +60,10 @@ function mcp(t,dir){
 async function fixture(t){
   const state={year:'2024'}
   const server=http.createServer((req,res)=>{
+    if(req.url==='/sources'){res.setHeader('Content-Type','text/html');res.end(visual.html);return}
+    if(req.url==='/scan.pdf')return visual.serve(req,res)
+    if(req.url==='/denied.pdf'){res.writeHead(403);res.end();return}
+    if(req.url==='/bad.pdf'){res.setHeader('content-type','text/html');res.end('Not PDF');return}
     const file=req.url.slice(1)
     if(!['index.html','catalog.svg','book.svg'].includes(file)){res.writeHead(404);res.end();return}
     res.setHeader('content-type',file.endsWith('.html')?'text/html; charset=utf-8':'image/svg+xml')
@@ -95,7 +100,7 @@ function save(name,data){
     fs.writeFileSync(path.join(process.env.FIGURE_PREVIEWS,name+'.png'),Buffer.from(data,'base64'))
   }
 }
-test('2.7 Chrome extension → native host → MCP',{timeout:90000},async t=>{
+test('2.8 Chrome extension → native host → MCP',{timeout:90000},async t=>{
   const main=await fixture(t),other=await fixture(t)
   const ctx=await pw.chromium.launchPersistentContext('',{
     executablePath:process.env.BROWSER_LITE_CHROMIUM,headless:true,
@@ -110,7 +115,7 @@ test('2.7 Chrome extension → native host → MCP',{timeout:90000},async t=>{
   const active=await ctx.newPage()
   await active.goto(other.origin+'/index.html')
   const client=mcp(t,plugin)
-  assert.equal((await client.init()).serverInfo.version,'2.7.0')
+  assert.equal((await client.init()).serverInfo.version,'2.8.0')
   const connections=JSON.parse((await client.call('bg connections'))[0].text)
   const matches=connections.filter(r=>r.profile===profile)
   assert.equal(matches.length,1,'Isolated native bridge missing or ambiguous')
@@ -124,6 +129,16 @@ test('2.7 Chrome extension → native host → MCP',{timeout:90000},async t=>{
   const json=async(cmd,opt)=>JSON.parse(await read(cmd,opt))
   const figure=async(id,suffix='')=>imageOf(await run('extract figure '+id+suffix))
   const fingerprint=async()=>[await bg('tabs'),await page.evaluate(()=>[scrollX,scrollY,document.hasFocus()])]
+  async function stable(){
+    // The built-in PDF viewer starts a second navigation after the initial load event.
+    let ready=0
+    for(let n=0;n<150;n++){
+      await new Promise(resolve=>setTimeout(resolve,100))
+      ready=await worker.evaluate(async id=>(await chrome.tabs.get(id)).status==='complete',tab)?ready+1:0
+      if(ready===7)return
+    }
+    assert.fail('PDF viewer still loading')
+  }
   const before=await fingerprint()
   assert(!before[0].includes(tab+' *'))
   const plain=await read('r')
@@ -137,7 +152,13 @@ test('2.7 Chrome extension → native host → MCP',{timeout:90000},async t=>{
     return
   }
   assert.equal(caps.features.figures,1)
-  assert.equal(caps.extension,'2.7.0')
+  if(caps.extension==='2.7.0'&&process.env.BROWSER_LITE_LEGACY==='2.7'){
+    const first=(await json('extract figures')).figures[0]
+    assert(await figure(first.id)===await reference(page,0))
+    await assert.rejects(figure(first.id,' page=1'),/PDF requires 2.8/)
+    return
+  }
+  assert.equal(caps.extension,'2.8.0')
   assert.equal(await read('d'),'=')
   assert.equal(await read('v'),'(empty)')
   assert.equal((await json('search Рисунок')).total,2)
@@ -181,9 +202,50 @@ test('2.7 Chrome extension → native host → MCP',{timeout:90000},async t=>{
   await assert.rejects(figure(revised.id),/stale/)
   const old=process.env.BROWSER_LITE_OLD_PLUGIN&&mcp(t,process.env.BROWSER_LITE_OLD_PLUGIN)
   if(old){
-    assert.equal((await old.init()).serverInfo.version,'2.6.0')
+    assert(['2.6.0','2.7.0'].includes((await old.init()).serverInfo.version))
     assert.equal((await old.call(route+tab+'\nr'))[0].text,await read('r'))
   }
+  await page.goto(main.origin+'/sources')
+  await stable()
+  const previews=await visual.checkVisual(page,run)
+  for(const [i,name] of ['red','blue','chart','cover','scan-1','scan-2','scan-crop'].entries())save(name,previews[i].toString('base64'))
+  const mixedList=await json('extract figures')
+  const packed=await bg('brief '+tab+'\nextract figures')
+  t.diagnostic('Mixed figures chars '+JSON.stringify(mixedList).length+' → '+packed.length)
+  const columns=JSON.parse(packed).figures
+  const restored=columns.values.map(row=>({...columns.common,...Object.fromEntries(columns.fields
+    .map((key,i)=>[key,row[i]]).filter(([,v])=>v!==null))}))
+  assert.deepEqual(restored.map(omitId),mixedList.figures.map(omitId))
+  const newRefs=mixedList.figures
+  await page.evaluate(()=>{
+    document.querySelector('svg rect').setAttribute('width','17')
+    document.querySelector('[aria-label=Cover]').style.backgroundImage='url(/book.svg)'
+    document.querySelector('canvas').width=25
+  })
+  for(const i of [0,2,3])await assert.rejects(figure(newRefs[i].id),/stale/)
+  await page.evaluate(async origin=>{
+    const img=new Image()
+    img.src=origin+'/book.svg'
+    await img.decode()
+    document.querySelector('canvas').getContext('2d').drawImage(img,0,0)
+    document.querySelector('[aria-label=Cover]').style.backgroundImage='url('+origin+'/book.svg)'
+    await Promise.all([origin+'/scan.pdf','/denied.pdf','/bad.pdf'].map(src=>new Promise(resolve=>{
+      const frame=document.createElement('iframe')
+      frame.onload=resolve;frame.src=src;document.body.appendChild(frame)
+    })))
+  },other.origin)
+  await stable()
+  const restricted=(await json('extract figures',{limit:16})).figures
+  for(const i of [0,3])await assert.rejects(figure(restricted[i].id),/blocked/)
+  for(const [i,reason] of [[6,/same-origin/],[7,/HTTP 403/],[8,/Expected application\/pdf/]])
+    await assert.rejects(figure(restricted[i].id,' page=1'),reason)
+  await page.goto(main.origin+'/scan.pdf')
+  await page.waitForFunction(()=>document.readyState==='complete')
+  await stable()
+  const direct=await json('extract figures')
+  assert.equal(direct.figures[0]?.kind,'pdf')
+  assert.equal(await figure(direct.figures[0].id,' page=2'),previews[5].toString('base64'))
+  await page.goto(main.origin+'/index.html')
   await page.evaluate(async origin=>{
     document.body.innerHTML='<section><picture><img src="book.svg"></picture><p>Рисунок 3</p></section>'+
       '<section><p>Рис. 4</p><img src="catalog.svg"><p>Рисунок 5</p></section>'+
