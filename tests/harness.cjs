@@ -19,7 +19,7 @@ async function harness(execute,session={}){
     downloads:{download:async()=>1,onChanged:listener,onErased:listener,onCreated:{...listener,removeListener(){}},search:async()=>[]},
     action:{onClicked:{addListener:fn=>{clickIcon=fn}},setBadgeText(){},setBadgeBackgroundColor(){},setTitle(){}},
     windows:{get:async()=>({type:"normal"})},
-    tabs:{update:async()=>{},get:async id=>{if(id!==42)throw Error('Missing tab');return {...tab}},query:async()=>[tab]},
+    tabs:{onRemoved:listener,onUpdated:listener,update:async()=>{},get:async id=>{if(id!==42)throw Error('Missing tab');return {...tab}},query:async()=>[tab]},
     scripting:{executeScript:execute},
   }
   const worker=sandbox({chrome,importScripts:(...files)=>files.forEach(file=>vm.runInContext(source('Chrome/'+file),worker))})

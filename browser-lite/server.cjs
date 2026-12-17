@@ -213,10 +213,12 @@ async function dispatch(r,epoch){
  for await(const line of createInterface({input:process.stdin,crlfDelay:Infinity})){
   try{
    const r=JSON.parse(line)
+   const command=r.params?.arguments?.steps
    const urgent=r.id!==undefined&&r.method==='tools/call'&&r.params?.name==='browser'&&
-     r.params.arguments?.steps?.trim()==='bg stop'&&r.params.arguments.requestId===undefined
+     typeof command==='string'&&/^bg (?:@(?:[a-f0-9]{8}|legacy) )?stop$/.test(command.trim())&&r.params.arguments.requestId===undefined
    if(urgent){
-    const stopping=dispatch(r,++stopEpoch)
+    if(command.trim()==='bg stop')stopEpoch++
+    const stopping=dispatch(r,stopEpoch)
     queue=Promise.allSettled([queue,stopping])
    }else{
     const epoch=stopEpoch

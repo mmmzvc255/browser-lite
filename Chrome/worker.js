@@ -1,4 +1,4 @@
-importScripts('adapter.js','tasks.js','tab-tools.js','data.js','downloads.js','updates.js','access.js','flows.js','search.js','delta.js','worksets.js','reports.js')
+importScripts('adapter.js','tasks.js','tab-tools.js','data.js','downloads.js','updates.js','access.js','flows.js','search.js','delta.js','worksets.js','reports.js','figures.js')
 let enabled=false, generation='', port, retries=0
 
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -59,6 +59,7 @@ async function paint(){
  ])
 }
 function resetSession(){
+ dropFigures()
  frameIndex.clear()
  clearSnapshots()
  clearReports()
@@ -219,6 +220,7 @@ async function handleRequest(req){
    if(req.featureSession!==session)throw Error('Refresh session')
    return readDelta(tab,scope,lines[0],limit,offset,check)
   }
+  if(/^extract figures?\b/.test(lines[0]))return extractFigures(tab,scope,req,lines[0],check)
   return extract(tab,scope,lines[0],limit,offset,check)
  }
  let origin

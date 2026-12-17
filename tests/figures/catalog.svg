@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="292" viewBox="0 0 860 292" font-family="Arial, sans-serif" fill="#183330">
+  <rect width="860" height="292" rx="14" fill="#edf3ee"/>
+  <text x="32" y="52" font-size="26" font-weight="bold">Каталог</text>
+  <rect x="32" y="78" width="796" height="182" rx="10" fill="white"/>
+  <g font-size="17" font-weight="bold" fill="#40675e">
+    <text x="56" y="114">Название</text>
+    <text x="392" y="114">Автор</text>
+    <text x="802" y="114" text-anchor="end">Цена</text>
+  </g>
+  <path d="M56 133H802 M56 196H802" stroke="#dbe7e2"/>
+  <g font-size="20">
+    <text x="56" y="171">Ветер над рекой</text>
+    <text x="392" y="171">Вера Ланская</text>
+    <text x="802" y="171" text-anchor="end">740 ₽</text>
+    <text x="56" y="235">Линия берега</text>
+    <text x="392" y="235">Лев Соснов</text>
+    <text x="802" y="235" text-anchor="end">510 ₽</text>
+  </g>
+</svg>

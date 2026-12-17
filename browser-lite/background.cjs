@@ -5,6 +5,7 @@ const { setTimeout: delay } = require('node:timers/promises')
 const version = require('./plugin.json').version
 const panel = require('./panel.cjs')
 const {help,pack}=require('./guide.cjs')
+const receiveFigure=require('./figures.cjs')
 const {router,discover}=require('./connections.cjs')
 let serial=0
 module.exports=router(createClient,()=>discover(),(data,pipe)=>exchange(data,pipe))
@@ -95,7 +96,7 @@ function createClient(transport,pipe){
     guard()
     requireCurrent(info)
     if(info.features?.data!==1)throw Error('Reload Browser Lite Background 1.9 in Chrome. No actions sent.')
-    if(feature&&info.features?.[feature]!==1)throw Error('Requires Browser Lite 2.3')
+    if(feature&&info.features?.[feature]!==1)throw Error(feature==='figures'?'Figures require Browser Lite 2.7 in Chrome':'Requires Browser Lite 2.3')
     return info.session
   }
   function tabIds(value){
@@ -297,6 +298,16 @@ function createClient(transport,pipe){
     const key=frameId===undefined?head:head+' frame '+frameId
     if(tab && lines.length===1 && /^(frames$|delta(?: |$)|extract )/.test(lines[0])){
       if(requestId!==undefined)throw Error('Read-only command. Omit requestId.')
+      if(/^extract figures?\b/.test(lines[0])){
+        const list=lines[0]==='extract figures'
+        if(!list&&(offset||limit!==undefined))throw Error('Use crop=x,y,w,h for one figure')
+        const featureSession=await dataSession(guard,'figures')
+        const request={steps:head+'\n'+lines[0],featureSession,frameId}
+        if(!list)return receiveFigure(request,send,guard)
+        const result=await send({...request,offset,limit})
+        guard()
+        return text(result)
+      }
       if(frameId!==undefined&&lines[0]==='frames')throw Error('List frames from the top-level tab')
       const delta=/^delta(?: |$)/.test(lines[0])
       const table=/^extract table [1-9]\d{0,3}(?: rows=[1-9]\d?)?(?: cols=(.+))?$/.exec(lines[0])
@@ -382,7 +393,7 @@ function createClient(transport,pipe){
   async function browser(args){
     if(!args.steps.trim().startsWith('bg brief '))return background(args)
     const steps=args.steps.trim().replace(/^bg brief /,'bg ')
-    if(!/^bg (?:(?:find|files|duplicates|compare)(?: [^\n]*)?|\d+\r?\n(?:frames|extract (?:table [1-9]\d*(?: rows=\d+)?(?: cols=[^\n]+)?|links(?: rows=\d+)?)))$/.test(steps))
+    if(!/^bg (?:(?:find|files|duplicates|compare)(?: [^\n]*)?|\d+\r?\n(?:frames|(?:frame \d+\r?\n)?extract (?:figures|table [1-9]\d*(?: rows=\d+)?(?: cols=[^\n]+)?|links(?: rows=\d+)?)))$/.test(steps))
       throw Error('brief supports find, files, duplicates, compare, frames and extract')
     const result=await background({...args,steps})
     return text(pack(result[0].text))

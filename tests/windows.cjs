@@ -147,12 +147,12 @@ async function check({name,worker,id,page,connection,ctx,ext,profile,downloadsPa
     await ctx.close()
     const file=path.join(ext,'manifest.json')
     const manifest=JSON.parse(fs.readFileSync(file))
-    manifest.version='2.6.1'
+    manifest.version='2.7.1'
     fs.writeFileSync(file,JSON.stringify(manifest))
     require('../release.cjs')(ext)
     const next=await launch('Yandex',yandex,root,true)
     assert.notEqual(next.connection.id,connection.id)
-    assert.equal(JSON.parse(await run('bg '+next.connection.id+' info')).extension,'2.6.1')
+    assert.equal(JSON.parse(await run('bg '+next.connection.id+' info')).extension,'2.7.1')
     assert.equal(next.profile,profile,'profile changed after restart')
     await assert.rejects(tab('r'),/unavailable/)
     const fresh='bg '+next.connection.id+' '+next.id+'\n'
@@ -165,7 +165,7 @@ async function check({name,worker,id,page,connection,ctx,ext,profile,downloadsPa
   assert.equal(JSON.parse(await run(prefix+'update check')).state,'current')
   const manifest=path.join(ext,'manifest.json')
   const m=JSON.parse(fs.readFileSync(manifest))
-  m.version='2.6.1'
+  m.version='2.7.1'
   fs.writeFileSync(manifest,JSON.stringify(m))
   require('../release.cjs')(ext)
   const update=JSON.parse(await run(prefix+'update now'))
@@ -180,7 +180,7 @@ async function check({name,worker,id,page,connection,ctx,ext,profile,downloadsPa
     throw Error('no new connection after update')
   }
   await assert.rejects(tab('r'),/unavailable/)
-  assert.equal(JSON.parse(await run('bg '+next.id+' info')).extension,'2.6.1')
+  assert.equal(JSON.parse(await run('bg '+next.id+' info')).extension,'2.7.1')
   await assert.rejects(run('bg '+next.id+' '+id+'\nf '+input+' Retry'),/Refresh view/)
   console.log(name,'read, search, focus, form, panel, restrictions, update and reconnect OK')
 }

@@ -120,7 +120,7 @@ async function audited(req){
   const [head,...lines]=req.steps.trim().split(/\r?\n/).filter(Boolean)
   const id=/^bg \d+$/.test(head)?Number(head.slice(3)):null
   const action=id===null?head.split(' ')[1]:(lines.find(x=>!/^(view|read|quiet|ref)( |$)/.test(x))||lines[0]||'view').split(' ')[0]
-  const entry=knownActions.has(action)?logStart(action,id):null
+  const entry=knownActions.has(action)&&!req.part?logStart(action,id):null
   try{
     guardRequest(req)
     const result=await handleRequest(req)

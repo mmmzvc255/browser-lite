@@ -19,7 +19,7 @@ const pages={
 }
 async function batch(source,root,round){
   const version=JSON.parse(fs.readFileSync(path.join(source,'browser-lite/plugin.json'))).version
-  assert.ok(['2.5.0','2.6.0'].includes(version))
+  assert.ok(['2.6.0','2.7.0'].includes(version))
   const yandex=process.argv[2]==='Yandex'
   const edge=!yandex&&process.argv[3]==='Edge'
   const installed=process.argv[3]==='Chrome'&&process.argv[4]

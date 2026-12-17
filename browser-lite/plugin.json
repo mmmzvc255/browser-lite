@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "browser-lite",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "Управление вкладками в выбранном профиле браузера в Windows. Извлечение таблиц и ссылок, сравнение страниц, формы во фреймах, проверка действий и отслеживание загрузок.",
   "extensions": {
     "com.openai": {

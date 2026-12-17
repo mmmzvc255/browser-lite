@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="364" viewBox="0 0 860 364" font-family="Arial, sans-serif" fill="#183330">
+  <rect width="860" height="364" rx="14" fill="#edf3ee"/>
+  <text x="32" y="52" font-size="26" font-weight="bold">Карточка книги</text>
+  <rect x="32" y="78" width="796" height="254" rx="10" fill="white"/>
+  <rect x="56" y="102" width="154" height="206" rx="4" fill="#18534b"/>
+  <circle cx="137" cy="170" r="36" fill="#f3bf67"/>
+  <path d="M56 201Q96 173 136 201T210 201V304Q210 308 206 308H60Q56 308 56 304Z" fill="#388574"/>
+  <path d="M56 238Q96 210 136 238T210 238 M56 252Q96 224 136 252T210 252" stroke="#bce2cc" stroke-width="2" fill="none"/>
+  <path d="M69 102V308" stroke="#133b34" stroke-opacity=".5" stroke-width="3"/>
+  <g font-size="17" font-weight="bold" fill="#40675e">
+    <text x="252" y="131">Название</text>
+    <text x="252" y="171">Автор</text>
+    <text x="252" y="211">Цена</text>
+    <text x="252" y="251">Издательство</text>
+    <text x="252" y="291">Год издания</text>
+  </g>
+  <g font-size="20">
+    <text x="476" y="131" font-weight="bold">Ветер над рекой</text>
+    <text x="476" y="171">Вера Ланская</text>
+    <text x="476" y="211">740 ₽</text>
+    <text x="476" y="251">Речной дом</text>
+    <text x="476" y="291">2024</text>
+  </g>
+</svg>

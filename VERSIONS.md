@@ -22,6 +22,7 @@
 | [v2.5.0](https://github.com/mmmzvc255/browser-lite/tree/v2.5.0) | 2.5.0 | Рабочие наборы вкладок, сводка по сценарию чтения и экспорт CSV |
 | [v2.6.0-rc.1](https://github.com/mmmzvc255/browser-lite/tree/v2.6.0-rc.1) | 2.6.0 | Предварительная сборка. Выбор браузера и профиля, независимые каналы и общий стоп. [Результаты испытаний](https://github.com/mmmzvc255/browser-lite/blob/v2.6.0-rc.1/docs/BROWSERS.md) |
 | [v2.6.0](https://github.com/mmmzvc255/browser-lite/tree/v2.6.0) | 2.6.0 | Стабильная версия для Windows. Проверены Яндекс Браузер, Chrome, Edge и Firefox. Добавлены статусы совместимости, испытания перезапуска, фокуса и загрузок. [Матрица](docs/BROWSERS.md) |
+| [v2.7.0](https://github.com/mmmzvc255/browser-lite/tree/v2.7.0) | 2.7.0 | Рисунки и подписи в фоновых вкладках Chrome, выбор области без потери качества и передача PNG по частям. [Проверки](TESTING.md) |
 
 ## Полнота архива
 
